@@ -1,0 +1,3 @@
+# Keep build artifacts out of OneDrive (thousands of small files otherwise).
+[build]
+target-dir = "C:\\Users\\rahma\\.alfred-build\\target"

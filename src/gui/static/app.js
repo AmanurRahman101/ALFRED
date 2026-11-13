@@ -1,0 +1,6805 @@
+/**
+ * ALFRED Universal Agent Workbench — Frontend Application
+ * Chat-first desktop workbench with multi-harness control plane.
+ */
+
+class AlfredApp {
+  constructor() {
+    this.state = {
+      activeHarness: 'alfred',
+      activeThreadId: null,
+      context: {
+        harness: 'alfred',
+        project_name: 'ALFRED',
+        project_path: '',
+        branch: 'main',
+        chat_title: 'Building Universal Workbench'
+      },
+      harnesses: [],
+      sessions: [],
+      jobs: [],
+      agents: [],
+      agentRollup: null,
+      activeDrawerTab: 'fleet',
+      isStreaming: false,
+      streamingThreadId: null,
+      isCreatingChat: false,
+      selectedJobId: null,
+      selectedAgentId: null,
+      screenPollInterval: null,
+      captureActive: false,
+      captureObjectUrl: null,
+      paletteIndex: 0,
+      paletteQuery: '',
+      paletteApps: [],
+      paletteAppSeq: 0,
+      voiceListening: false,
+      voiceSession: 0,
+      slashMenuOpen: false,
+      slashQuery: '',
+      slashIndex: 0,
+      slashMatches: [],
+      brain: null,
+      brainSelectedProvider: null,
+      brainModalIndex: 0,
+      brainFocus: 'models',
+      brainBusy: false,
+      sessionQuery: '',
+      collapsedProjects: new Set(),
+      fleetTimer: null,
+      telemetryTimer: null,
+      eventsRetry: 0,
+      chatRetry: 0,
+      threadRequestId: 0,
+      sessionsRequestId: 0,
+      fleetRequestId: 0,
+      agentRequestId: 0,
+      streamCard: null,
+      workspaces: [],
+      workspacesLoaded: false,
+      workspaceMenuOpen: false,
+      workspaceSwitching: false,
+      autonomy: null,
+      autonomyOpen: false,
+      autonomyBusy: false,
+      diff: null,
+      diffRequestId: 0,
+      diffFilter: null,
+      diffLoading: false,
+      turnStartedAt: 0,
+      turnTool: '',
+      attachments: [],
+      attachmentSeq: 0,
+      queuedPrompts: [],
+      mentionOpen: false,
+      mentionQuery: '',
+      mentionFiles: [],
+      mentionIndex: 0,
+      mentionRange: null,
+      agentDirectMode: false,
+      settings: this.defaultSettings(),
+      isDock: false,
+    };
+
+    this.wsEvents = null;
+    this.wsChat = null;
+    this._eventsRetryTimer = null;
+    this._chatRetryTimer = null;
+    this._fleetRefreshTimer = null;
+    this._agentScreenTimer = null;
+    this._tokenRaf = null;
+    this._scrollRaf = null;
+    this._streamBuffer = '';
+    this._manualStop = false;
+    this._streamFlushTimer = null;
+    this._lastResizeCols = 0;
+    this._lastResizeRows = 0;
+    this._agentResizeObserver = null;
+    this._mentionTimer = null;
+    this._drawerReturnFocus = null;
+    this._brainSwitchSeq = 0;
+    this._brainStatusTimer = null;
+    this._visibleBrainModels = [];
+    this._turnTimer = null;
+    this._dockSaveTimer = null;
+    this._settingsOpen = false;
+    this._fetchingScreen = false;
+  }
+
+  async init() {
+    this.initSettings();
+    this.bindDOM();
+    this.bindKeyboard();
+    this.setGreeting();
+    this.setConnectionState('connecting');
+    this.renderSessionSkeleton();
+    this.renderFleetSkeleton();
+    this.updateSidebarA11y();
+    this.syncDrawerMode();
+    this.observeMainPane();
+
+    // Connect the live plane before slow discovery data so status is truthful early.
+    this.connectEventsWS();
+    this.fetchTelemetry();
+    this.startTelemetryLoop();
+
+    // Kick every discovery request off in parallel; individual sections fail independently.
+    await Promise.allSettled([
+      this.fetchBrain(),
+      this.fetchContext(),
+      this.fetchHarnesses(),
+      this.fetchWorkspaces(),
+      this.fetchAutonomy(),
+      this.fetchDiff(),
+      this.loadSessionsForHarness(this.state.activeHarness),
+      this.fetchFleet(),
+      this.fetchAgents(),
+    ]);
+
+    this.updateTokenCount();
+    this.updateWorkspaceChrome();
+    this.applyResponsiveSidebar();
+    this.syncDrawerMode();
+
+    if (this.state.settings.autoDock && this.isDockMode()) {
+      this.switchDrawerTab(this.state.settings.dockTab || 'fleet');
+      this.setDrawerOpen(true);
+    }
+  }
+
+  bindDOM() {
+    // Top bar actions
+    document.getElementById('btnToggleDrawer')?.addEventListener('click', () => this.toggleDrawer());
+    document.getElementById('btnPruneFleet')?.addEventListener('click', () => this.pruneFleet());
+    document.getElementById('searchTriggerBtn')?.addEventListener('click', () => this.openPalette());
+    document.getElementById('btnToggleSidebar')?.addEventListener('click', () => this.toggleSidebar());
+    document.getElementById('btnCloseSidebar')?.addEventListener('click', () => this.closeSidebar({ restoreFocus: true }));
+    document.getElementById('sidebarBackdrop')?.addEventListener('click', () => this.closeSidebar({ restoreFocus: true }));
+    document.getElementById('btnCloseDrawer')?.addEventListener('click', () => this.closeDrawer());
+    document.getElementById('drawerBackdrop')?.addEventListener('click', () => this.closeDrawer());
+
+    // Brain / model picker
+    document.getElementById('btnBrainPicker')?.addEventListener('click', () => this.openBrainPicker());
+    document.getElementById('btnCloseBrain')?.addEventListener('click', () => this.closeBrainPicker());
+    document.getElementById('brainModal')?.addEventListener('close', () => {
+      const filter = document.getElementById('brainModelFilter');
+      if (filter) filter.value = '';
+      this.state.brainModalIndex = 0;
+    });
+    document.getElementById('brainModal')?.addEventListener('keydown', (e) => this.handleBrainKeydown(e));
+    document.getElementById('brainModelFilter')?.addEventListener('input', (e) => {
+      this.state.brainModalIndex = 0;
+      this.renderBrainModels(e.target.value);
+    });
+
+    // Harness switcher
+    document.getElementById('btnHarnessMenu')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleHarnessMenu();
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#harnessSwitcher')) this.closeHarnessMenu();
+    });
+
+    // Only one per-chat options menu may be open, and any outside click closes it.
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.session-item-wrap')) this.closeSessionMenus();
+    });
+
+    // Collapsible tool summaries
+    document.addEventListener('click', (e) => {
+      const toggle = e.target.closest('.tool-summary-toggle');
+      if (!toggle) return;
+      const card = toggle.closest('.tool-summary-card');
+      if (!card) return;
+      const isOpen = card.classList.toggle('open');
+      toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+
+    const railItems = document.querySelectorAll('.rail-item[data-harness]');
+    railItems.forEach(item => {
+      item.addEventListener('click', () => {
+        const harness = item.dataset.harness;
+        this.closeHarnessMenu();
+        this.switchHarness(harness);
+      });
+    });
+
+    document.getElementById('btnOpenInApp')?.addEventListener('click', () => this.openActiveProjectInApp());
+    document.getElementById('btnOpenAppDirect')?.addEventListener('click', () => this.openActiveProjectInApp());
+
+    // Sessions sidebar
+    document.getElementById('btnNewChat')?.addEventListener('click', () => this.createNewChat());
+    document.getElementById('btnRefreshSessions')?.addEventListener('click', () => this.loadSessionsForHarness(this.state.activeHarness));
+    document.getElementById('sessionFilterInput')?.addEventListener('input', (e) => this.filterSessions(e.target.value));
+
+    // Chat composer
+    const chatInput = document.getElementById('chatInput');
+    chatInput?.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (this.handleMentionKeydown(e)) return;
+      if (this.handleSlashMenuKeydown(e)) return;
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.sendMessage();
+      }
+    });
+    chatInput?.addEventListener('input', () => {
+      this.autoResizeComposer();
+      this.updateSlashMenu();
+      this.updateMentionMenu();
+    });
+    chatInput?.addEventListener('focus', () => {
+      this.updateSlashMenu();
+      this.updateMentionMenu();
+    });
+    chatInput?.addEventListener('blur', () => {
+      setTimeout(() => {
+        if (document.activeElement !== chatInput) {
+          this.closeSlashMenu();
+          this.closeMentionMenu();
+        }
+      }, 150);
+    });
+
+    // Clicking anywhere outside the composer dismisses popovers.
+    document.addEventListener('pointerdown', (e) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (this.state.slashMenuOpen && !target?.closest('#slashMenu, #composerCard')) {
+        this.closeSlashMenu();
+      }
+      if (this.state.mentionOpen && !target?.closest('#mentionMenu, #composerCard')) {
+        this.closeMentionMenu();
+      }
+    });
+    document.getElementById('btnSlashHelp')?.addEventListener('click', () => this.openSlashHelp());
+    document.getElementById('btnCloseSlashHelp')?.addEventListener('click', () => {
+      document.getElementById('slashHelpModal')?.close();
+    });
+    document.getElementById('slashHelpModal')?.addEventListener('close', () => {
+      document.getElementById('chatInput')?.focus({ preventScroll: true });
+    });
+
+    document.getElementById('btnSend')?.addEventListener('click', () => {
+      if (this.state.isStreaming) {
+        this.stopCurrentTurn();
+      } else {
+        this.sendMessage();
+      }
+    });
+
+    document.getElementById('btnMic')?.addEventListener('click', () => this.toggleVoiceListen());
+    document.getElementById('btnVoiceStop')?.addEventListener('click', () => this.stopVoiceListen());
+
+    document.getElementById('btnClearChat')?.addEventListener('click', () => this.clearChatView());
+
+    // Workspace switcher
+    document.getElementById('btnWorkspaceMenu')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleWorkspaceMenu();
+    });
+    document.getElementById('workspaceMenu')?.addEventListener('click', (e) => e.stopPropagation());
+    document.getElementById('workspaceOpenForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('workspacePathInput');
+      const path = (input?.value || '').trim();
+      if (!path) {
+        input?.focus();
+        return;
+      }
+      this.switchWorkspace(path);
+    });
+
+    // Global dismissal for the topbar/composer popovers.
+    document.addEventListener('click', (e) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target?.closest('#workspaceSwitcher')) this.closeWorkspaceMenu();
+      if (!target?.closest('.composer-add-wrap')) this.closeComposerActions();
+      if (!target?.closest('#pillAutonomy')) this.closeAutonomyMenu();
+    });
+
+    // Settings
+    document.getElementById('btnSettings')?.addEventListener('click', () => this.openSettings());
+    document.getElementById('btnCloseSettings')?.addEventListener('click', () => this.closeSettings());
+    document.getElementById('btnSettingsDone')?.addEventListener('click', () => this.closeSettings());
+    document.getElementById('btnResetSettings')?.addEventListener('click', () => this.resetSettings());
+    document.querySelectorAll('[data-setting]').forEach(btn => {
+      btn.addEventListener('click', () => this.updateSetting(btn.dataset.setting, btn.dataset.value));
+    });
+    document.getElementById('settingReduceMotion')?.addEventListener('change', (e) => {
+      this.updateSetting('reduceMotion', !!e.target.checked);
+    });
+    document.getElementById('settingTimestamps')?.addEventListener('change', (e) => {
+      this.updateSetting('timestamps', !!e.target.checked);
+    });
+    document.getElementById('settingShowTools')?.addEventListener('change', (e) => {
+      this.updateSetting('showTools', !!e.target.checked);
+    });
+    document.getElementById('settingAutoDock')?.addEventListener('change', (e) => {
+      this.updateSetting('autoDock', !!e.target.checked);
+    });
+    document.getElementById('settingsModal')?.addEventListener('close', () => {
+      this._settingsOpen = false;
+    });
+
+    // Composer quick actions
+    document.getElementById('btnQuickAgent')?.addEventListener('click', () => {
+      this.switchDrawerTab('fleet');
+      this.setDrawerOpen(true);
+    });
+    document.getElementById('btnComposerActions')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleComposerActions();
+    });
+    document.getElementById('composerActionsMenu')?.addEventListener('click', (e) => {
+      const item = e.target.closest('[data-action]');
+      if (item) this.runComposerAction(item.dataset.action);
+    });
+
+    // Attachments
+    document.getElementById('composerFileInput')?.addEventListener('change', (e) => {
+      this.handleAttachmentFiles(Array.from(e.target.files || []));
+      e.target.value = '';
+    });
+    document.getElementById('composerAttachments')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-attachment-id]');
+      if (btn) this.removeAttachment(btn.dataset.attachmentId);
+    });
+
+    // Scroll-to-latest affordance
+    document.getElementById('btnScrollBottom')?.addEventListener('click', () => this.scrollToBottom(true));
+    document.getElementById('messagesPlane')?.addEventListener('scroll', () => this.updateScrollButton(), { passive: true });
+
+    // Turn activity strip
+    document.getElementById('btnStopTurn')?.addEventListener('click', () => this.stopCurrentTurn());
+
+    // Autonomy policy
+    document.getElementById('pillAutonomy')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleAutonomyMenu();
+    });
+    document.getElementById('autonomyMenu')?.addEventListener('click', (e) => {
+      const option = e.target.closest('[data-autonomy]');
+      if (option) this.setAutonomy(option.dataset.autonomy);
+    });
+
+    // Working changes
+    document.getElementById('btnRefreshDiff')?.addEventListener('click', () => this.fetchDiff({ force: true }));
+    document.getElementById('btnReviewDiff')?.addEventListener('click', () => this.askReviewWorkingDiff());
+    document.getElementById('btnDrawerWide')?.addEventListener('click', () => this.toggleDrawerWide());
+    document.getElementById('diffFileList')?.addEventListener('click', (e) => {
+      const gitBtn = e.target.closest('[data-git-action][data-diff-path]');
+      if (gitBtn) {
+        e.stopPropagation();
+        this.runWorkspaceGitAction(gitBtn.dataset.gitAction, gitBtn.dataset.diffPath);
+        return;
+      }
+      const fileBtn = e.target.closest('[data-diff-path]');
+      if (!fileBtn) return;
+      const path = fileBtn.dataset.diffPath;
+      this.state.diffFilter = this.state.diffFilter === path ? null : path;
+      this.fetchDiff({ force: true, focusPath: this.state.diffFilter });
+    });
+
+    // Message actions and code copy (delegated for streamed content).
+    document.getElementById('messagesList')?.addEventListener('click', (e) => {
+      const copyCode = e.target.closest('.code-copy');
+      if (copyCode) {
+        const code = copyCode.closest('.md-code')?.querySelector('pre code')?.textContent || '';
+        this.copyText(code, 'Code copied');
+        return;
+      }
+      const copyMsg = e.target.closest('[data-msg-action="copy"]');
+      if (copyMsg) {
+        const card = copyMsg.closest('.message-card');
+        const text = card?.dataset.rawContent || card?.querySelector('.msg-text')?.innerText || '';
+        this.copyText(text, 'Message copied');
+        return;
+      }
+      const editBtn = e.target.closest('[data-msg-action="edit"]');
+      if (editBtn) {
+        const card = editBtn.closest('.message-card');
+        if (card) this.startEditMessage(card);
+        return;
+      }
+      const regenBtn = e.target.closest('[data-msg-action="regenerate"]');
+      if (regenBtn) {
+        const card = regenBtn.closest('.message-card');
+        if (card) this.regenerateFromCard(card);
+        return;
+      }
+      const retry = e.target.closest('[data-msg-action="retry"]');
+      if (retry) {
+        const card = retry.closest('.message-card');
+        const text = card?.dataset.rawContent || card?.querySelector('.msg-text')?.innerText || '';
+        if (text) this.fillComposer(text);
+      }
+    });
+
+    this.bindDockResizer();
+
+    // Prompt suggestions
+    document.querySelectorAll('.prompt-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        if (this.state.isStreaming) {
+          this.toast('A turn is already running. Stop it before starting another.', 'info');
+          return;
+        }
+        const prompt = chip.dataset.prompt;
+        if (chatInput) {
+          chatInput.value = prompt;
+          this.autoResizeComposer();
+          this.sendMessage();
+        }
+      });
+    });
+
+    // Right drawer tabs
+    document.querySelectorAll('.drawer-tab').forEach(tab => {
+      tab.addEventListener('click', () => this.switchDrawerTab(tab.dataset.tab));
+      tab.addEventListener('keydown', (e) => this.handleDrawerTabKeydown(e));
+    });
+
+    document.getElementById('btnPruneDrawer')?.addEventListener('click', () => this.pruneFleet());
+    document.getElementById('btnCloseLogs')?.addEventListener('click', () => {
+      const sec = document.getElementById('jobTerminalSection');
+      if (sec) sec.style.display = 'none';
+      this.state.selectedJobId = null;
+    });
+
+    document.getElementById('btnSendStdin')?.addEventListener('click', () => this.sendStdinToSelectedJob());
+    document.getElementById('termStdinInput')?.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') this.sendStdinToSelectedJob();
+    });
+
+    // Persistent agent panes (herdr-style PTY runtime)
+    document.getElementById('agentSpawnForm')?.addEventListener('submit', (e) => this.spawnAgent(e));
+    document.getElementById('btnRefreshAgents')?.addEventListener('click', () => this.fetchAgents());
+    document.getElementById('btnCloseAgentDetail')?.addEventListener('click', () => this.closeAgentDetail());
+    document.getElementById('btnAgentDirectMode')?.addEventListener('click', () => this.toggleAgentDirectMode());
+    document.getElementById('agentScreenView')?.addEventListener('click', () => {
+      if (this.state.selectedAgentId) {
+        if (!this.state.agentDirectMode) this.toggleAgentDirectMode(true);
+        document.getElementById('agentScreenView')?.focus({ preventScroll: true });
+      }
+    });
+    document.getElementById('agentScreenView')?.addEventListener('keydown', (e) => this.handleAgentScreenKeydown(e));
+    document.getElementById('agentCardsList')?.addEventListener('click', (e) => {
+      const card = e.target.closest('.agent-card');
+      if (card?.dataset.agentId) this.selectAgent(card.dataset.agentId);
+    });
+    document.getElementById('agentKeyRow')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-key]');
+      if (btn?.dataset.key) this.sendAgentKey(btn.dataset.key);
+    });
+    document.getElementById('agentDetailSection')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-agent-action]');
+      if (btn?.dataset.agentAction) this.agentAction(btn.dataset.agentAction);
+    });
+    document.getElementById('btnAgentPrompt')?.addEventListener('click', () => this.sendAgentPrompt());
+    document.getElementById('agentPromptInput')?.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.sendAgentPrompt();
+      }
+    });
+
+    // Screen / computer use
+    document.getElementById('btnEmergencyStop')?.addEventListener('click', () => this.emergencyStop());
+    document.getElementById('btnStatusStopAll')?.addEventListener('click', () => this.emergencyStop());
+    document.getElementById('btnToggleCapture')?.addEventListener('click', () => this.toggleScreenCapture());
+    document.getElementById('screenWindowSelect')?.addEventListener('change', () => {
+      if (this.state.captureActive) this.fetchScreenFrame();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.state.captureActive) {
+        this.stopScreenCaptureLoop();
+      }
+    });
+    window.addEventListener('resize', () => {
+      this.applyResponsiveSidebar();
+      this.syncDrawerMode();
+    });
+
+    // Command palette
+    const paletteModal = document.getElementById('paletteModal');
+    paletteModal?.addEventListener('close', () => {
+      const input = document.getElementById('paletteInput');
+      if (input) {
+        input.value = '';
+        input.removeAttribute('aria-activedescendant');
+      }
+    });
+    document.getElementById('paletteInput')?.addEventListener('input', (e) => this.renderPaletteItems(e.target.value));
+    document.getElementById('paletteInput')?.addEventListener('keydown', (e) => this.handlePaletteKeydown(e));
+  }
+
+  bindKeyboard() {
+    window.addEventListener('keydown', (e) => {
+      const dialogOpen = !!document.querySelector('dialog[open]');
+      const target = e.target instanceof Element ? e.target : null;
+      const typing = !!target?.closest('input, textarea, select, [contenteditable="true"]');
+
+      // Quick-start mission keys, only on the empty deck and never while typing.
+      if (!typing && !dialogOpen && !e.ctrlKey && !e.metaKey && !e.altKey && /^[1-4]$/.test(e.key)) {
+        const deckVisible = document.getElementById('emptyState')?.style.display !== 'none';
+        const chip = document.querySelectorAll('.prompt-chip')[Number(e.key) - 1];
+        if (deckVisible && chip) {
+          e.preventDefault();
+          chip.click();
+          return;
+        }
+      }
+
+      if (e.key === 'Escape') {
+        if (this.state.slashMenuOpen) {
+          this.closeSlashMenu();
+          return;
+        }
+        if (this.state.workspaceMenuOpen) {
+          this.closeWorkspaceMenu();
+          document.getElementById('btnWorkspaceMenu')?.focus({ preventScroll: true });
+          return;
+        }
+        if (this.state.autonomyOpen) {
+          this.closeAutonomyMenu();
+          return;
+        }
+        if (document.getElementById('composerActionsMenu')?.hidden === false) {
+          this.closeComposerActions();
+          return;
+        }
+        if (!dialogOpen) {
+          if (this.state.voiceListening) {
+            this.stopVoiceListen();
+          } else if (this.isDockMode() && document.getElementById('drawerPanel')?.classList.contains('open')) {
+            this.closeDrawer();
+          } else if (document.getElementById('drawerPanel')?.classList.contains('open')) {
+            this.closeDrawer();
+          } else {
+            this.closeSidebar();
+            this.closeHarnessMenu();
+            this.closeSessionMenus();
+          }
+        }
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        if (!dialogOpen) this.toggleVoiceListen();
+        return;
+      }
+
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const key = e.key.toLowerCase();
+
+      if (key === 'm' && document.getElementById('brainModal')?.open) {
+        e.preventDefault();
+        this.closeBrainPicker();
+        return;
+      }
+
+      if (key === ',') {
+        e.preventDefault();
+        if (this._settingsOpen) this.closeSettings();
+        else if (!dialogOpen) this.openSettings();
+      } else if (key === 'k') {
+        e.preventDefault();
+        if (!dialogOpen) this.openPalette();
+      } else if (key === 'n') {
+        e.preventDefault();
+        if (!dialogOpen) this.createNewChat();
+      } else if (key === 'b') {
+        e.preventDefault();
+        if (!dialogOpen) this.toggleSidebar();
+      } else if (key === 'j') {
+        e.preventDefault();
+        if (!dialogOpen) this.toggleDrawer();
+      } else if (key === 'o') {
+        e.preventDefault();
+        if (!dialogOpen) this.triggerAttach();
+      } else if (key === 'l') {
+        e.preventDefault();
+        if (!dialogOpen) document.getElementById('chatInput')?.focus({ preventScroll: true });
+      } else if (key === 'm') {
+        e.preventDefault();
+        if (!dialogOpen) this.openBrainPicker();
+      }
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Shared helpers: requests, toasts, confirmations, skeletons
+  // -------------------------------------------------------------------------
+
+  async api(url, options = {}) {
+    const res = await fetch(url, options);
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const payload = await res.clone().json();
+        const raw = payload.error;
+        detail = raw && typeof raw === 'object' ? (raw.message || raw.code || '') : (raw || '');
+      } catch (_) {
+        // Non-JSON error body.
+      }
+      throw new Error(detail || `${options.method || 'GET'} request failed (${res.status})`);
+    }
+    return res;
+  }
+
+  toast(message, kind = 'info', timeout = 4200) {
+    const stack = document.getElementById('toastStack');
+    if (!stack) return;
+    const el = document.createElement('div');
+    el.className = `toast toast-${kind}`;
+    el.textContent = message;
+    if (kind === 'error') el.setAttribute('role', 'alert');
+    stack.appendChild(el);
+    while (stack.children.length > 4) stack.firstElementChild?.remove();
+    setTimeout(() => {
+      el.classList.add('is-leaving');
+      setTimeout(() => el.remove(), 180);
+    }, timeout);
+  }
+
+  confirmAction({ title, message, label = 'Confirm', danger = false }) {
+    const modal = document.getElementById('confirmModal');
+    const titleEl = document.getElementById('confirmTitle');
+    const descEl = document.getElementById('confirmDesc');
+    const okBtn = document.getElementById('btnConfirmOk');
+    const cancelBtn = document.getElementById('btnConfirmCancel');
+    if (!modal || !titleEl || !descEl || !okBtn || !cancelBtn) {
+      return Promise.resolve(window.confirm(`${title}\n\n${message}`));
+    }
+
+    titleEl.textContent = title;
+    descEl.textContent = message;
+    okBtn.textContent = label;
+    okBtn.classList.toggle('is-danger', !!danger);
+    cancelBtn.classList.toggle('is-primary', !danger);
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        modal.removeEventListener('close', onClose);
+        if (modal.open) modal.close();
+        resolve(value);
+      };
+      const onOk = () => finish(true);
+      const onCancel = () => finish(false);
+      const onClose = () => finish(false);
+
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+      modal.addEventListener('close', onClose);
+      modal.showModal();
+      setTimeout(() => (danger ? cancelBtn : okBtn).focus({ preventScroll: true }), 20);
+    });
+  }
+
+  renderSessionSkeleton() {
+    const list = document.getElementById('sessionsTreeList');
+    if (!list) return;
+    list.setAttribute('aria-busy', 'true');
+    list.innerHTML = `
+      <div class="session-skeleton">
+        <span class="skeleton skeleton-line w-60"></span>
+        <span class="skeleton skeleton-line w-35"></span>
+      </div>
+      <div class="session-skeleton">
+        <span class="skeleton skeleton-line w-70"></span>
+        <span class="skeleton skeleton-line w-30"></span>
+      </div>
+      <div class="session-skeleton">
+        <span class="skeleton skeleton-line w-50"></span>
+        <span class="skeleton skeleton-line w-25"></span>
+      </div>
+    `;
+  }
+
+  renderFleetSkeleton() {
+    const list = document.getElementById('fleetCardsList');
+    if (!list) return;
+    list.setAttribute('aria-busy', 'true');
+    list.innerHTML = `
+      <div class="fleet-skeleton">
+        <span class="skeleton skeleton-line w-45"></span>
+        <span class="skeleton skeleton-line w-85"></span>
+        <span class="skeleton skeleton-line w-30"></span>
+      </div>
+      <div class="fleet-skeleton">
+        <span class="skeleton skeleton-line w-55"></span>
+        <span class="skeleton skeleton-line w-70"></span>
+        <span class="skeleton skeleton-line w-25"></span>
+      </div>
+    `;
+  }
+
+  renderThreadSkeleton() {
+    const list = document.getElementById('messagesList');
+    if (!list) return;
+    list.innerHTML = `
+      <div class="message-skeleton">
+        <span class="skeleton skeleton-avatar"></span>
+        <div class="message-skeleton-body">
+          <span class="skeleton skeleton-line w-30"></span>
+          <span class="skeleton skeleton-line w-85"></span>
+          <span class="skeleton skeleton-line w-70"></span>
+        </div>
+      </div>
+      <div class="message-skeleton">
+        <span class="skeleton skeleton-avatar"></span>
+        <div class="message-skeleton-body">
+          <span class="skeleton skeleton-line w-25"></span>
+          <span class="skeleton skeleton-line w-65"></span>
+        </div>
+      </div>
+    `;
+  }
+
+  // -------------------------------------------------------------------------
+  // Context & Discovery APIs
+  // -------------------------------------------------------------------------
+
+  async fetchContext() {
+    try {
+      const res = await this.api('/api/context');
+      const ctx = await res.json();
+      this.state.context = ctx;
+      this.updateHeaderBreadcrumbs(ctx);
+    } catch (e) {
+      console.warn('Failed to fetch context:', e);
+    }
+  }
+
+  updateHeaderBreadcrumbs(ctx) {
+    const stageMetaChip = document.getElementById('stageMetaChip');
+    if (stageMetaChip) {
+      stageMetaChip.textContent = `${ctx.project_name || 'ALFRED'} · ${ctx.branch || 'main'}`;
+    }
+    this.updateWorkspaceChrome();
+    this.updateHeroMeta();
+  }
+
+  updateWorkspaceChrome() {
+    const ctx = this.state.context || {};
+    const name = ctx.project_name
+      || (ctx.project_path ? String(ctx.project_path).split(/[\\/]/).filter(Boolean).pop() : '')
+      || 'ALFRED';
+    const branch = ctx.branch || 'main';
+
+    const nameEl = document.getElementById('workspaceName');
+    const branchEl = document.getElementById('workspaceBranch');
+    if (nameEl) nameEl.textContent = name;
+    if (branchEl) branchEl.textContent = branch;
+
+    const btn = document.getElementById('btnWorkspaceMenu');
+    if (btn) {
+      btn.title = ctx.project_path
+        ? `${name} - ${ctx.project_path}\nSwitch workspace`
+        : 'Switch workspace';
+    }
+
+    const cwdInput = document.getElementById('agentCwdInput');
+    if (cwdInput && ctx.project_path && (!cwdInput.value || cwdInput.dataset.autoFilled === '1')) {
+      cwdInput.value = ctx.project_path;
+      cwdInput.dataset.autoFilled = '1';
+    }
+
+    this.updateStatusline();
+    this.updateHeroRecent();
+    this.updateHeroFleet();
+  }
+
+  // Mirrors the TUI status box: ^v^ ALFRED · provider/model · cwd.
+  updateHeroMeta() {
+    const modelEl = document.getElementById('heroModelLabel');
+    const projectEl = document.getElementById('heroProjectLabel');
+    const brain = this.state.brain || {};
+    const ctx = this.state.context || {};
+
+    if (modelEl) {
+      const provider = brain.provider || '';
+      const model = brain.model || '';
+      modelEl.textContent = provider && model ? `${provider}/${model}` : 'ready';
+      modelEl.title = brain.provider_label || provider;
+    }
+
+    if (projectEl) {
+      const fullPath = ctx.project_path || '';
+      const label = fullPath || ctx.project_name || 'workspace';
+      projectEl.textContent = ctx.branch ? `${label} · ${ctx.branch}` : label;
+      projectEl.title = label;
+    }
+
+    this.updateAutonomyUI();
+    this.updateHeroFleet();
+    this.updateStatusline();
+  }
+
+  updateStatusline() {
+    const ctx = this.state.context || {};
+    const sessions = this.state.sessions || [];
+    const agents = this.state.agents || [];
+    const setItem = (id, text) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const target = el.querySelector('span') || el;
+      target.textContent = text;
+    };
+    setItem('statusWorkspace', ctx.project_name || 'ALFRED');
+    setItem('statusBranch', ctx.branch || 'main');
+    setItem('statusSessions', `${sessions.length} session${sessions.length === 1 ? '' : 's'}`);
+    setItem('statusAgents', `${agents.length} agent${agents.length === 1 ? '' : 's'}`);
+  }
+
+  updateHeroFleet() {
+    const el = document.getElementById('heroFleetLabel');
+    if (!el) return;
+    const agents = this.state.agents || [];
+    const jobs = this.state.jobs || [];
+    const working = agents.filter(a => a.status === 'working').length
+      + jobs.filter(j => j.status === 'running').length;
+    const attention = agents.filter(a => a.status === 'blocked' || a.status === 'done').length
+      + jobs.filter(j => j.status === 'blocked').length;
+
+    if (!working && !attention) {
+      el.textContent = 'standby';
+      el.title = jobs.length ? `${jobs.length} supervised job${jobs.length === 1 ? '' : 's'} at rest` : '';
+      el.classList.remove('is-alert');
+      return;
+    }
+
+    const parts = [];
+    if (working) parts.push(`${working} working`);
+    if (attention) parts.push(`${attention} need${attention === 1 ? 's' : ''} you`);
+    el.textContent = parts.join(' · ');
+    el.title = '';
+    el.classList.toggle('is-alert', attention > 0);
+  }
+
+  updateHeroRecent() {
+    const wrap = document.getElementById('heroRecent');
+    const listEl = document.getElementById('heroRecentList');
+    if (!wrap || !listEl) return;
+
+    const recent = (this.state.sessions || [])
+      .filter(s => s.harness === 'alfred' && s.surface !== 'cli')
+      .slice()
+      .sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0))
+      .slice(0, 3);
+
+    if (recent.length === 0) {
+      wrap.hidden = true;
+      listEl.innerHTML = '';
+      return;
+    }
+
+    wrap.hidden = false;
+    listEl.innerHTML = '';
+    recent.forEach(item => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hero-recent-item';
+      btn.innerHTML = `
+        <span class="hero-recent-dot" aria-hidden="true"></span>
+        <span class="hero-recent-title">${this.escapeHtml(item.title || 'Untitled conversation')}</span>
+        <span class="hero-recent-time">${this.formatRelativeTime(item.updated_at)}</span>
+        <svg class="icon-xs hero-recent-arrow" aria-hidden="true"><use href="#icon-arrow-up-right"></use></svg>
+      `;
+      btn.setAttribute('aria-label', `Resume ${item.title || 'conversation'}`);
+      btn.addEventListener('click', () => this.selectSession(item));
+      listEl.appendChild(btn);
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Workspace switching
+  // -------------------------------------------------------------------------
+
+  async fetchWorkspaces() {
+    try {
+      const res = await this.api('/api/workspaces');
+      const list = await res.json();
+      this.state.workspaces = Array.isArray(list) ? list : [];
+      this.state.workspacesLoaded = true;
+      this.renderWorkspaces();
+    } catch (e) {
+      console.warn('Failed to load workspaces:', e);
+      this.state.workspacesLoaded = true;
+      this.renderWorkspaces(e.message);
+    }
+  }
+
+  renderWorkspaces(error = '') {
+    const list = document.getElementById('workspaceList');
+    const foot = document.getElementById('workspaceListFoot');
+    if (!list) return;
+    list.innerHTML = '';
+    if (foot) {
+      foot.innerHTML = '';
+      foot.hidden = true;
+    }
+    const workspaces = (this.state.workspaces || []).slice().sort((a, b) => {
+      if (!!b.is_active !== !!a.is_active) return b.is_active ? 1 : -1;
+      const diff = Number(b.thread_count || 0) - Number(a.thread_count || 0);
+      if (diff !== 0) return diff;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+
+    if (workspaces.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-diff-msg';
+      empty.style.border = 'none';
+      empty.style.padding = '12px 9px';
+      empty.textContent = error
+        ? `Could not load workspaces: ${error}`
+        : (this.state.workspacesLoaded ? 'No workspaces yet. Open a folder below.' : 'Scanning workspaces…');
+      list.appendChild(empty);
+      return;
+    }
+
+    const collapsedLimit = 8;
+    const showAll = !!this.state.workspacesShowAll;
+    const visible = showAll ? workspaces : workspaces.slice(0, collapsedLimit);
+
+    visible.forEach(ws => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = `workspace-item${ws.is_active ? ' is-active' : ''}`;
+      item.setAttribute('role', 'menuitem');
+      item.setAttribute('aria-current', ws.is_active ? 'true' : 'false');
+      item.title = ws.path || '';
+      item.innerHTML = `
+        <span class="workspace-item-mark" aria-hidden="true">
+          <svg class="icon-xs"><use href="#icon-folder"></use></svg>
+        </span>
+        <span class="workspace-item-copy">
+          <span class="workspace-item-name">${this.escapeHtml(ws.name || 'workspace')}</span>
+          <span class="workspace-item-path">${this.escapeHtml(ws.path || '')}</span>
+        </span>
+        <span class="workspace-item-meta">
+          <strong>${ws.thread_count || 0} chat${Number(ws.thread_count) === 1 ? '' : 's'}</strong>
+          ${this.escapeHtml(ws.branch || 'main')}
+        </span>
+        ${ws.is_active ? '<svg class="icon-xs workspace-item-check" aria-hidden="true"><use href="#icon-check"></use></svg>' : ''}
+      `;
+      item.addEventListener('click', () => this.switchWorkspace(ws.path));
+      list.appendChild(item);
+    });
+
+    if (workspaces.length > collapsedLimit && foot) {
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'workspace-show-all';
+      toggle.textContent = showAll
+        ? 'Show fewer workspaces'
+        : `Show all ${workspaces.length} workspaces`;
+      toggle.addEventListener('click', () => {
+        this.state.workspacesShowAll = !showAll;
+        this.renderWorkspaces();
+      });
+      foot.appendChild(toggle);
+      foot.hidden = false;
+    }
+  }
+
+  toggleWorkspaceMenu() {
+    if (this.state.workspaceMenuOpen) {
+      this.closeWorkspaceMenu();
+      return;
+    }
+    this.state.workspaceMenuOpen = true;
+    const menu = document.getElementById('workspaceMenu');
+    const btn = document.getElementById('btnWorkspaceMenu');
+    if (menu) menu.hidden = false;
+    btn?.setAttribute('aria-expanded', 'true');
+    this.fetchWorkspaces();
+    requestAnimationFrame(() => {
+      const target = document.querySelector('#workspaceList .workspace-item.is-active')
+        || document.querySelector('#workspaceList .workspace-item');
+      target?.focus({ preventScroll: true });
+    });
+  }
+
+  closeWorkspaceMenu() {
+    if (!this.state.workspaceMenuOpen) return;
+    this.state.workspaceMenuOpen = false;
+    const menu = document.getElementById('workspaceMenu');
+    if (menu) menu.hidden = true;
+    document.getElementById('btnWorkspaceMenu')?.setAttribute('aria-expanded', 'false');
+  }
+
+  async switchWorkspace(rawPath) {
+    const path = String(rawPath || '').trim();
+    if (!path || this.state.workspaceSwitching) return;
+    if (this.state.isStreaming) {
+      this.toast('Stop the active turn before switching workspaces.', 'info', 3600);
+      return;
+    }
+
+    this.state.workspaceSwitching = true;
+    this.closeWorkspaceMenu();
+
+    try {
+      const res = await this.api('/api/workspaces/switch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path }),
+      });
+      const data = await res.json();
+
+      this.state.activeThreadId = null;
+      this.state.streamCard = null;
+      this.state.selectedAgentId = null;
+      this.closeChatWS();
+      this.clearChatView();
+      const stageTitle = document.getElementById('stageThreadTitle');
+      if (stageTitle) stageTitle.textContent = 'New conversation';
+
+      const input = document.getElementById('workspacePathInput');
+      if (input) input.value = '';
+
+      await Promise.allSettled([
+        this.fetchContext(),
+        this.fetchWorkspaces(),
+        this.fetchDiff({ force: true }),
+        this.loadSessionsForHarness(this.state.activeHarness),
+      ]);
+
+      this.toast(`Workspace: ${data.name || path}`, 'success', 2800);
+      document.getElementById('chatInput')?.focus({ preventScroll: true });
+    } catch (e) {
+      console.warn('Failed to switch workspace:', e);
+      this.toast(`Could not switch workspace: ${e.message}`, 'error', 6500);
+    } finally {
+      this.state.workspaceSwitching = false;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Autonomy policy (L0-L3)
+  // -------------------------------------------------------------------------
+
+  async fetchAutonomy() {
+    try {
+      const res = await this.api('/api/autonomy');
+      this.state.autonomy = await res.json();
+      this.renderAutonomyOptions();
+      this.updateAutonomyUI();
+    } catch (e) {
+      console.warn('Failed to load autonomy policy:', e);
+    }
+  }
+
+  updateAutonomyUI() {
+    const a = this.state.autonomy || {};
+    const level = a.level || 'L1';
+    const label = a.label || 'Supervised';
+    const levelEl = document.getElementById('autonomyLevel');
+    const labelEl = document.getElementById('autonomyLabel');
+    const heroEl = document.getElementById('heroAutonomyLabel');
+    const pill = document.getElementById('pillAutonomy');
+    if (levelEl) levelEl.textContent = level;
+    if (labelEl) labelEl.textContent = label;
+    if (heroEl) heroEl.textContent = `${level} · ${label}`;
+    if (pill) {
+      pill.title = `Autonomy: ${level} · ${label}${a.summary ? `\n${a.summary}` : ''}`;
+      pill.setAttribute('aria-expanded', this.state.autonomyOpen ? 'true' : 'false');
+    }
+  }
+
+  renderAutonomyOptions() {
+    const wrap = document.getElementById('autonomyOptions');
+    const a = this.state.autonomy;
+    if (!wrap || !a) return;
+    wrap.innerHTML = '';
+    const options = Array.isArray(a.options) ? a.options : [];
+    if (options.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-diff-msg';
+      empty.style.border = 'none';
+      empty.textContent = 'Autonomy policy is unavailable in this runtime.';
+      wrap.appendChild(empty);
+      return;
+    }
+
+    options.forEach(opt => {
+      const active = opt.level === a.level;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `autonomy-option${active ? ' is-active' : ''}`;
+      btn.setAttribute('role', 'menuitemradio');
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+      btn.dataset.autonomy = opt.level;
+      btn.innerHTML = `
+        <span class="autonomy-level-badge" aria-hidden="true">${this.escapeHtml(opt.level || '')}</span>
+        <span class="autonomy-option-copy">
+          <strong>${this.escapeHtml(opt.label || opt.level || '')}</strong>
+          <small>${this.escapeHtml(opt.summary || '')}</small>
+        </span>
+        ${active ? '<svg class="icon-xs autonomy-option-check" aria-hidden="true"><use href="#icon-check"></use></svg>' : ''}
+      `;
+      wrap.appendChild(btn);
+    });
+  }
+
+  toggleAutonomyMenu() {
+    if (this.state.autonomyOpen) {
+      this.closeAutonomyMenu();
+      return;
+    }
+    this.state.autonomyOpen = true;
+    this.renderAutonomyOptions();
+    const menu = document.getElementById('autonomyMenu');
+    if (menu) menu.hidden = false;
+    document.getElementById('pillAutonomy')?.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => {
+      const active = document.querySelector('#autonomyOptions .autonomy-option.is-active')
+        || document.querySelector('#autonomyOptions .autonomy-option');
+      active?.focus({ preventScroll: true });
+    });
+  }
+
+  closeAutonomyMenu() {
+    if (!this.state.autonomyOpen) return;
+    this.state.autonomyOpen = false;
+    const menu = document.getElementById('autonomyMenu');
+    if (menu) menu.hidden = true;
+    document.getElementById('pillAutonomy')?.setAttribute('aria-expanded', 'false');
+  }
+
+  async setAutonomy(level) {
+    if (!level || this.state.autonomyBusy) return;
+    if (this.state.autonomy?.level === level) {
+      this.closeAutonomyMenu();
+      return;
+    }
+    this.state.autonomyBusy = true;
+    try {
+      const res = await this.api('/api/autonomy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ level }),
+      });
+      this.state.autonomy = await res.json();
+      this.renderAutonomyOptions();
+      this.updateAutonomyUI();
+      this.closeAutonomyMenu();
+      this.toast(`Autonomy: ${this.state.autonomy.level} · ${this.state.autonomy.label}`, 'success', 2800);
+    } catch (e) {
+      console.warn('Failed to set autonomy:', e);
+      this.toast(`Could not change autonomy: ${e.message}`, 'error', 6000);
+    } finally {
+      this.state.autonomyBusy = false;
+    }
+  }
+
+  async fetchHarnesses() {
+    try {
+      const res = await this.api('/api/harnesses');
+      const harnesses = await res.json();
+      this.state.harnesses = Array.isArray(harnesses) ? harnesses : [];
+      this.updateHarnessDots();
+    } catch (e) {
+      console.warn('Failed to fetch harnesses:', e);
+    }
+  }
+
+  updateHarnessDots() {
+    this.state.harnesses.forEach(h => {
+      const btn = document.querySelector(`.rail-item[data-harness="${h.id}"]`);
+      if (btn) {
+        const dot = btn.querySelector('.rail-dot');
+        if (dot) {
+          dot.className = `rail-dot ${h.installed ? 'dot-online' : 'dot-idle'}`;
+        }
+      }
+    });
+  }
+
+  async switchHarness(harnessId) {
+    if (!harnessId || harnessId === this.state.activeHarness) {
+      this.closeHarnessMenu();
+      return;
+    }
+
+    this.state.activeHarness = harnessId;
+    this.state.activeThreadId = null;
+    this.state.streamCard = null;
+    if (this.state.voiceListening) this.stopVoiceListen();
+    this.closeChatWS();
+    this.clearChatView();
+    this.setStreamingState(false);
+
+    document.querySelectorAll('.rail-item[data-harness]').forEach(item => {
+      item.classList.toggle('active', item.dataset.harness === harnessId);
+    });
+
+    const pillHarnessName = document.getElementById('pillHarnessName');
+    if (pillHarnessName) pillHarnessName.textContent = harnessId.toUpperCase();
+
+    const info = this.state.harnesses.find(h => h.id === harnessId);
+    const currentNameEl = document.getElementById('currentHarnessName');
+    const currentBadgeEl = document.getElementById('activeHarnessBadge');
+    if (currentNameEl) currentNameEl.textContent = (info ? info.name : harnessId).toUpperCase();
+    if (currentBadgeEl) currentBadgeEl.textContent = harnessId.charAt(0).toUpperCase();
+
+    const activeInfoEl = document.getElementById('activeHarnessInfo');
+    if (activeInfoEl && info) {
+      activeInfoEl.textContent = `${info.name} (${(info.surfaces || []).join(', ').toUpperCase()})`;
+    }
+
+    const stageTitle = document.getElementById('stageThreadTitle');
+    if (stageTitle) stageTitle.textContent = 'New conversation';
+
+    this.closeHarnessMenu();
+    await this.loadSessionsForHarness(harnessId);
+  }
+
+  async loadSessionsForHarness(harnessId) {
+    const listEl = document.getElementById('sessionsTreeList');
+    if (!listEl) return;
+
+    const requestId = ++this.state.sessionsRequestId;
+    listEl.setAttribute('aria-busy', 'true');
+    if (this.state.sessions.length === 0) this.renderSessionSkeleton();
+
+    try {
+      const res = await this.api(`/api/harnesses/${encodeURIComponent(harnessId)}/sessions`);
+      if (requestId !== this.state.sessionsRequestId || harnessId !== this.state.activeHarness) return;
+      const sessions = await res.json();
+      this.state.sessions = Array.isArray(sessions) ? sessions : [];
+      this.filterSessions(this.state.sessionQuery);
+    } catch (e) {
+      if (requestId !== this.state.sessionsRequestId) return;
+      console.warn(`Failed to load sessions for ${harnessId}:`, e);
+      this.renderSessionError(e.message);
+    } finally {
+      if (requestId === this.state.sessionsRequestId) listEl.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  renderSessionError(message) {
+    const listEl = document.getElementById('sessionsTreeList');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'inline-error';
+    box.setAttribute('role', 'alert');
+    const text = document.createElement('div');
+    text.textContent = `Could not load sessions. ${message || ''}`.trim();
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn-text-subtle';
+    retry.textContent = 'Retry';
+    retry.addEventListener('click', () => this.loadSessionsForHarness(this.state.activeHarness));
+    box.appendChild(text);
+    box.appendChild(retry);
+    listEl.appendChild(box);
+  }
+
+  renderSessionTree(sessions) {
+    const listEl = document.getElementById('sessionsTreeList');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    if (!sessions || sessions.length === 0) {
+      const query = (this.state.sessionQuery || '').trim();
+      const empty = document.createElement('div');
+      empty.className = 'empty-diff-msg';
+      empty.style.padding = '12px 6px';
+      empty.textContent = query
+        ? `No sessions match “${query}”.`
+        : 'No sessions yet. Start a new chat to begin.';
+      if (query) {
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'btn-text-subtle';
+        clear.style.marginTop = '6px';
+        clear.textContent = 'Clear filter';
+        clear.addEventListener('click', () => {
+          const input = document.getElementById('sessionFilterInput');
+          if (input) input.value = '';
+          this.filterSessions('');
+        });
+        empty.appendChild(document.createElement('br'));
+        empty.appendChild(clear);
+      }
+      listEl.appendChild(empty);
+      return;
+    }
+
+    const groups = new Map();
+    sessions.forEach(s => {
+      const proj = (s.project_name && s.project_name.trim()) ? s.project_name.trim() : 'General';
+      if (!groups.has(proj)) {
+        groups.set(proj, {
+          name: proj,
+          path: s.project_path || '',
+          items: [],
+          latest: 0,
+        });
+      }
+      const g = groups.get(proj);
+      if (!g.path && s.project_path) g.path = s.project_path;
+      g.latest = Math.max(g.latest, Number(s.updated_at || 0));
+      g.items.push(s);
+    });
+
+    const sortedGroups = Array.from(groups.values()).sort((a, b) => b.latest - a.latest);
+
+    for (const group of sortedGroups) {
+      group.items.sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0));
+      const hasActiveChild = group.items.some(it => this.state.activeThreadId === it.id);
+      const isCollapsed = !this.state.sessionQuery && this.state.collapsedProjects.has(group.name);
+
+      const groupEl = document.createElement('div');
+      groupEl.className = `session-folder-group${isCollapsed ? ' is-collapsed' : ''}${hasActiveChild ? ' has-active' : ''}`;
+
+      const headerEl = document.createElement('div');
+      headerEl.className = 'session-folder-header';
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'folder-toggle-btn';
+      toggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+      toggleBtn.title = group.path || group.name;
+      toggleBtn.innerHTML = `
+        <svg class="icon-xs folder-icon" aria-hidden="true"><use href="#icon-folder"></use></svg>
+        <span class="folder-name">${this.escapeHtml(group.name)}</span>
+        <svg class="icon-xs folder-chevron" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
+      `;
+
+      const actionsEl = document.createElement('div');
+      actionsEl.className = 'folder-actions';
+
+      const plusBtn = document.createElement('button');
+      plusBtn.type = 'button';
+      plusBtn.className = 'folder-plus-btn';
+      plusBtn.title = `New chat in ${group.name}`;
+      plusBtn.setAttribute('aria-label', `New chat in ${group.name}`);
+      plusBtn.innerHTML = `<svg class="icon-xs" aria-hidden="true"><use href="#icon-plus"></use></svg>`;
+      plusBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (group.path && group.path !== this.state.context?.project_path) {
+          await this.switchWorkspace(group.path);
+        }
+        await this.createNewChat();
+      });
+      actionsEl.appendChild(plusBtn);
+
+      headerEl.appendChild(toggleBtn);
+      headerEl.appendChild(actionsEl);
+
+      const itemsWrap = document.createElement('div');
+      itemsWrap.className = 'session-items-wrap';
+
+      toggleBtn.addEventListener('click', () => {
+        const nowCollapsed = groupEl.classList.toggle('is-collapsed');
+        if (nowCollapsed) {
+          this.state.collapsedProjects.add(group.name);
+        } else {
+          this.state.collapsedProjects.delete(group.name);
+        }
+        toggleBtn.setAttribute('aria-expanded', nowCollapsed ? 'false' : 'true');
+      });
+
+      group.items.forEach(item => {
+        const isActive = this.state.activeThreadId === item.id;
+        const title = item.title || 'Untitled Session';
+        // Only ALFRED-native threads (not CLI fleet jobs) can be renamed/deleted
+        // through the thread API.
+        const canManage = item.harness === 'alfred' && item.surface === 'app';
+
+        const wrapEl = document.createElement('div');
+        wrapEl.className = `session-item-wrap${canManage ? ' has-menu' : ''}`;
+        wrapEl.dataset.sessionId = item.id;
+
+        const itemEl = document.createElement('button');
+        itemEl.type = 'button';
+        itemEl.className = `session-item ${isActive ? 'active' : ''}`;
+        itemEl.dataset.sessionId = item.id;
+        itemEl.setAttribute('aria-current', isActive ? 'true' : 'false');
+
+        const isLive = item.status === 'running' || item.status === 'blocked';
+        const dotClass = item.status === 'running' ? 'dot-online' : 'dot-blocked';
+        const dotHtml = isLive
+          ? `<span class="status-indicator-dot ${dotClass}" title="${this.escapeHtml(item.status)}"></span>`
+          : '';
+        const compactTime = this.formatCompactTime(item.updated_at);
+        const surface = (item.surface || 'app').toUpperCase();
+
+        itemEl.innerHTML = `
+          <div class="session-item-row">
+            <span class="session-item-title">${this.escapeHtml(title)}</span>
+            <span class="session-item-right">
+              ${dotHtml}
+              ${compactTime ? `<span class="session-item-time">${compactTime}</span>` : ''}
+            </span>
+          </div>
+        `;
+        itemEl.setAttribute('aria-label', `${title} — ${surface}${item.status ? `, ${item.status}` : ''}`);
+        itemEl.addEventListener('click', () => this.selectSession(item));
+        wrapEl.appendChild(itemEl);
+
+        if (canManage) {
+          const moreBtn = document.createElement('button');
+          moreBtn.type = 'button';
+          moreBtn.className = 'session-more';
+          moreBtn.setAttribute('aria-haspopup', 'menu');
+          moreBtn.setAttribute('aria-expanded', 'false');
+          moreBtn.setAttribute('aria-label', `Chat options for ${title}`);
+          moreBtn.title = 'Chat options';
+          moreBtn.innerHTML = `<svg class="icon-xs" aria-hidden="true"><use href="#icon-more"></use></svg>`;
+
+          const menu = document.createElement('div');
+          menu.className = 'session-menu';
+          menu.hidden = true;
+          menu.setAttribute('role', 'menu');
+          menu.setAttribute('aria-label', `Options for ${title}`);
+          menu.innerHTML = `
+            <button type="button" role="menuitem" data-action="rename">
+              <svg class="icon-xs" aria-hidden="true"><use href="#icon-edit"></use></svg>
+              <span>Rename</span>
+            </button>
+            <button type="button" role="menuitem" data-action="delete" class="is-danger">
+              <svg class="icon-xs" aria-hidden="true"><use href="#icon-trash"></use></svg>
+              <span>Delete</span>
+            </button>
+          `;
+
+          moreBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const willOpen = menu.hidden;
+            this.closeSessionMenus();
+            if (!willOpen) return;
+            menu.hidden = false;
+            moreBtn.setAttribute('aria-expanded', 'true');
+            wrapEl.classList.add('menu-open');
+            const listBox = document.getElementById('sessionsTreeList');
+            if (listBox) {
+              const menuRect = menu.getBoundingClientRect();
+              const listRect = listBox.getBoundingClientRect();
+              if (menuRect.bottom > listRect.bottom - 8) wrapEl.classList.add('menu-up');
+            }
+            menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+          });
+
+          menu.addEventListener('click', (e) => e.stopPropagation());
+          menu.addEventListener('keydown', (e) => {
+            const entries = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+            const idx = entries.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              entries[(idx + 1) % entries.length]?.focus({ preventScroll: true });
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              entries[(idx - 1 + entries.length) % entries.length]?.focus({ preventScroll: true });
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              this.closeSessionMenus();
+              moreBtn.focus({ preventScroll: true });
+            } else if (e.key === 'Tab') {
+              this.closeSessionMenus();
+            }
+          });
+
+          menu.querySelector('[data-action="rename"]')?.addEventListener('click', () => {
+            this.closeSessionMenus();
+            this.startSessionRename(item, wrapEl, itemEl);
+          });
+          menu.querySelector('[data-action="delete"]')?.addEventListener('click', async () => {
+            this.closeSessionMenus();
+            await this.deleteSession(item);
+          });
+
+          wrapEl.appendChild(moreBtn);
+          wrapEl.appendChild(menu);
+        }
+
+        itemsWrap.appendChild(wrapEl);
+      });
+
+      groupEl.appendChild(headerEl);
+      groupEl.appendChild(itemsWrap);
+      listEl.appendChild(groupEl);
+    }
+  }
+
+  filterSessions(query) {
+    this.state.sessionQuery = query || '';
+    const q = this.state.sessionQuery.toLowerCase().trim();
+    if (!q) {
+      this.renderSessionTree(this.state.sessions);
+    } else {
+      const filtered = this.state.sessions.filter(s =>
+        (s.title && s.title.toLowerCase().includes(q)) ||
+        (s.project_name && s.project_name.toLowerCase().includes(q))
+      );
+      this.renderSessionTree(filtered);
+    }
+    this.updateWorkspaceChrome();
+  }
+
+  closeSessionMenus() {
+    document.querySelectorAll('.session-menu').forEach(menu => {
+      menu.hidden = true;
+    });
+    document.querySelectorAll('.session-more').forEach(btn => {
+      btn.setAttribute('aria-expanded', 'false');
+    });
+    document.querySelectorAll('.session-item-wrap.menu-open, .session-item-wrap.menu-up').forEach(el => {
+      el.classList.remove('menu-open', 'menu-up');
+    });
+  }
+
+  startSessionRename(item, wrapEl, itemEl) {
+    if (!item || !wrapEl || !itemEl) return;
+    const titleEl = itemEl.querySelector('.session-item-title');
+    const currentTitle = item.title || titleEl?.textContent || 'Untitled Session';
+    const moreBtn = wrapEl.querySelector('.session-more');
+
+    const editor = document.createElement('div');
+    editor.className = 'session-item-rename';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'session-rename-input';
+    input.value = currentTitle;
+    input.maxLength = 120;
+    input.setAttribute('aria-label', 'Conversation title');
+    editor.appendChild(input);
+
+    if (moreBtn) moreBtn.hidden = true;
+    itemEl.style.display = 'none';
+    wrapEl.appendChild(editor);
+    input.focus();
+    input.select();
+
+    let settled = false;
+    const restore = () => {
+      editor.remove();
+      itemEl.style.display = '';
+      if (moreBtn) moreBtn.hidden = false;
+    };
+
+    const finish = async (save) => {
+      if (settled) return;
+      const next = input.value.trim();
+
+      if (!save) {
+        settled = true;
+        restore();
+        itemEl.focus({ preventScroll: true });
+        return;
+      }
+      if (!next) {
+        this.toast('A conversation title cannot be empty.', 'info', 3200);
+        input.focus();
+        return;
+      }
+      if (next === currentTitle) {
+        settled = true;
+        restore();
+        return;
+      }
+
+      settled = true;
+      input.disabled = true;
+      try {
+        await this.api(`/api/threads/${encodeURIComponent(item.id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: next }),
+        });
+        item.title = next;
+        this.state.sessions = this.state.sessions.map(s =>
+          s.id === item.id ? { ...s, title: next } : s
+        );
+        if (this.state.activeThreadId === item.id) {
+          const stageTitle = document.getElementById('stageThreadTitle');
+          if (stageTitle) stageTitle.textContent = next;
+        }
+        this.toast('Conversation renamed.', 'success', 2400);
+        this.filterSessions(this.state.sessionQuery);
+        this.loadSessionsForHarness(this.state.activeHarness);
+      } catch (e) {
+        settled = false;
+        input.disabled = false;
+        this.toast(`Could not rename: ${e.message}`, 'error', 6000);
+        input.focus();
+        input.select();
+      }
+    };
+
+    input.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        finish(true);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        finish(false);
+      }
+    });
+    input.addEventListener('click', (e) => e.stopPropagation());
+    input.addEventListener('blur', () => {
+      if (!settled) finish(true);
+    });
+  }
+
+  async deleteSession(item) {
+    if (!item || !item.id) return;
+    const title = item.title || 'Untitled Session';
+    const confirmed = await this.confirmAction({
+      title: 'Delete conversation?',
+      message: `“${title}” and its messages will be permanently deleted. This cannot be undone.`,
+      label: 'Delete',
+      danger: true,
+    });
+    if (!confirmed) return;
+
+    if (this.state.isStreaming && this.state.streamingThreadId === item.id) {
+      await this.stopCurrentTurn({ force: true });
+    }
+
+    try {
+      await this.api(`/api/threads/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+      this.state.sessions = this.state.sessions.filter(s => s.id !== item.id);
+      if (this.state.activeThreadId === item.id) {
+        this.state.activeThreadId = null;
+        this.state.streamCard = null;
+        this.state.streamingThreadId = null;
+        this.setStreamingState(false);
+        this.closeChatWS();
+        this.clearChatView();
+        const stageTitle = document.getElementById('stageThreadTitle');
+        if (stageTitle) stageTitle.textContent = 'New conversation';
+      }
+      this.filterSessions(this.state.sessionQuery);
+      this.toast('Conversation deleted.', 'success', 2400);
+      this.loadSessionsForHarness(this.state.activeHarness);
+    } catch (e) {
+      this.toast(`Could not delete: ${e.message}`, 'error', 6500);
+    }
+  }
+
+  getActiveSession() {
+    if (!this.state.activeThreadId) return null;
+    return this.state.sessions.find(s => s.id === this.state.activeThreadId) || null;
+  }
+
+  async renameActiveThread(title) {
+    const threadId = this.state.activeThreadId;
+    if (!threadId) {
+      this.toast('There is no active conversation to rename.', 'info', 3600);
+      return;
+    }
+
+    const next = String(title || '').trim().slice(0, 120);
+    if (!next) {
+      this.fillComposer('/rename ');
+      this.toast('Usage: /rename <title>', 'info', 3600);
+      return;
+    }
+
+    const current = this.getActiveSession();
+    if (current && current.title === next) {
+      this.toast('That is already the conversation title.', 'info', 2800);
+      return;
+    }
+
+    try {
+      await this.api(`/api/threads/${encodeURIComponent(threadId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: next }),
+      });
+
+      this.state.sessions = this.state.sessions.map(s =>
+        s.id === threadId ? { ...s, title: next } : s
+      );
+      const stageTitle = document.getElementById('stageThreadTitle');
+      if (stageTitle) stageTitle.textContent = next;
+      this.filterSessions(this.state.sessionQuery);
+      this.toast('Conversation renamed.', 'success', 2400);
+    } catch (e) {
+      this.toast(`Could not rename: ${e.message}`, 'error', 6000);
+    }
+  }
+
+  async deleteActiveConversation() {
+    const threadId = this.state.activeThreadId;
+    if (!threadId) {
+      this.toast('There is no active conversation to delete.', 'info', 3600);
+      return;
+    }
+
+    const item = this.getActiveSession() || {
+      id: threadId,
+      title: document.getElementById('stageThreadTitle')?.textContent || 'Untitled Session',
+    };
+    await this.deleteSession(item);
+  }
+
+  async stopTurnFromCommand() {
+    if (!this.state.isStreaming) {
+      this.toast('No agent turn is running.', 'info', 2800);
+      return;
+    }
+    await this.stopCurrentTurn();
+  }
+
+  async selectSession(item) {
+    if (!item || !item.id) return;
+    if (this.state.voiceListening) this.stopVoiceListen();
+
+    if (this.state.isStreaming) {
+      const shouldStop = await this.confirmAction({
+        title: 'A turn is running',
+        message: 'Switching conversations will stop the active turn. Do you want to stop it and continue?',
+        label: 'Stop & switch',
+        danger: true,
+      });
+      if (!shouldStop) return;
+      await this.stopCurrentTurn({ force: true });
+    }
+
+    this.state.activeThreadId = item.harness === 'alfred' ? item.id : null;
+    this.state.streamCard = null;
+    this.setStreamingState(false);
+
+    document.querySelectorAll('.session-item').forEach(el => {
+      const isActive = el.dataset.sessionId === item.id;
+      el.classList.toggle('active', isActive);
+      el.setAttribute('aria-current', isActive ? 'true' : 'false');
+    });
+
+    const stageTitle = document.getElementById('stageThreadTitle');
+    if (stageTitle) stageTitle.textContent = item.title || 'Chat Thread';
+
+    if (item.harness === 'alfred') {
+      this.ensureChatWS(item.id);
+      await this.loadAlfredThread(item.id);
+    } else {
+      this.closeChatWS();
+      await this.renderExternalSessionView(item);
+    }
+  }
+
+  async renderExternalSessionView(item) {
+    const emptyState = document.getElementById('emptyState');
+    const messagesList = document.getElementById('messagesList');
+    if (emptyState) emptyState.style.display = 'none';
+    if (!messagesList) return;
+
+    this.state.streamCard = null;
+    messagesList.setAttribute('aria-busy', 'true');
+    messagesList.classList.remove('is-stale');
+    messagesList.style.display = 'flex';
+    const rawHarness = String(item.harness || 'external');
+    const harness = this.escapeHtml(rawHarness);
+    const surface = this.escapeHtml((item.surface || 'cli').toUpperCase());
+    const requestId = ++this.state.threadRequestId;
+
+    const renderShell = (detail = null, errorMsg = '') => {
+      const title = this.escapeHtml(detail?.title || item.title || 'External session');
+      const proj = this.escapeHtml(detail?.project_path || item.project_path || item.project_name || '-');
+      const status = this.escapeHtml(detail?.status || item.status || 'discovered');
+      const msgs = Array.isArray(detail?.messages) ? detail.messages : [];
+      const countText = detail ? `${msgs.length} turn${msgs.length === 1 ? '' : 's'}` : 'loading transcript…';
+
+      let bodyHtml = '';
+      if (!detail && !errorMsg) {
+        bodyHtml = `<div class="empty-diff-msg">Reading ${harness} session transcript…</div>`;
+      } else if (errorMsg) {
+        bodyHtml = `<div class="msg-note is-error">${this.escapeHtml(errorMsg)}</div>`;
+      } else if (msgs.length === 0) {
+        bodyHtml = `<div class="empty-diff-msg">No structured turns stored in this ${harness} session yet. Fork or resume it in an agent pane to continue.</div>`;
+      } else {
+        bodyHtml = msgs.map((m) => {
+          const isUser = String(m.role || '').toLowerCase() === 'user';
+          const author = isUser ? 'Operator' : harness.toUpperCase();
+          const avatar = isUser
+            ? `<div class="msg-avatar avatar-operator">OP</div>`
+            : `<div class="msg-avatar avatar-assistant"><svg class="icon-sm" aria-hidden="true"><use href="#icon-bowtie"></use></svg></div>`;
+          const tools = Array.isArray(m.tool_calls) && m.tool_calls.length
+            ? `<div class="msg-note">${m.tool_calls.map(t => this.escapeHtml(String(t))).join(' · ')}</div>`
+            : '';
+          return `
+            <article class="message-card ${isUser ? 'user' : 'assistant'}">
+              ${avatar}
+              <div class="msg-body">
+                <div class="msg-header">
+                  <span class="msg-author">${author}</span>
+                  <span class="msg-model-tag">${harness.toUpperCase()} ${surface}</span>
+                  ${m.timestamp ? `<span class="msg-time">${this.escapeHtml(String(m.timestamp))}</span>` : ''}
+                </div>
+                <div class="msg-content ${isUser ? 'user-bubble' : ''}">
+                  <div class="msg-text">${this.formatMarkdown(String(m.content || ''))}</div>
+                  ${tools}
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      messagesList.innerHTML = `
+        <div class="external-session-shell">
+          <div class="external-session-banner">
+            <div class="external-session-info">
+              <div class="external-session-title">
+                <span>${title}</span>
+                <span class="msg-model-tag">${harness.toUpperCase()} · ${surface}</span>
+              </div>
+              <div class="external-session-sub">
+                <span>Project: ${proj}</span>
+                <span>·</span>
+                <span>Status: ${status}</span>
+                <span>·</span>
+                <span>${countText}</span>
+              </div>
+            </div>
+            <div class="external-session-actions">
+              <button class="btn-primary-subtle" id="btnForkExternalSession" type="button">Fork to ALFRED Chat</button>
+              <button class="btn-stage-action" id="btnResumeExternalAgent" type="button">Resume in Agent Pane</button>
+              <button class="btn-stage-action" id="btnLaunchExternalSession" type="button">Open in ${harness}</button>
+            </div>
+          </div>
+          ${bodyHtml}
+        </div>
+      `;
+
+      document.getElementById('btnForkExternalSession')?.addEventListener('click', () => this.forkExternalSession(item));
+      document.getElementById('btnResumeExternalAgent')?.addEventListener('click', () => this.resumeExternalInAgent(detail || item));
+      document.getElementById('btnLaunchExternalSession')?.addEventListener('click', () => {
+        this.openProjectInHarness(item.harness, detail?.project_path || item.project_path);
+      });
+    };
+
+    renderShell(null, '');
+    try {
+      const res = await this.api(`/api/harnesses/${encodeURIComponent(rawHarness)}/sessions/${encodeURIComponent(item.id)}`);
+      const detail = await res.json();
+      if (requestId !== this.state.threadRequestId) return;
+      renderShell(detail, '');
+    } catch (e) {
+      if (requestId !== this.state.threadRequestId) return;
+      renderShell(null, `Could not read full transcript: ${e.message}`);
+    } finally {
+      if (requestId === this.state.threadRequestId) {
+        messagesList.setAttribute('aria-busy', 'false');
+        this.updateTokenCount();
+      }
+    }
+  }
+
+  async forkExternalSession(item) {
+    if (!item?.id || !item?.harness) return;
+    const btn = document.getElementById('btnForkExternalSession');
+    if (btn) { btn.disabled = true; btn.textContent = 'Forking…'; }
+    try {
+      const res = await this.api(`/api/harnesses/${encodeURIComponent(item.harness)}/sessions/${encodeURIComponent(item.id)}/fork`, {
+        method: 'POST',
+      });
+      const thread = await res.json();
+      this.toast(`Forked "${thread.title || 'session'}" into ALFRED chat.`, 'success');
+      this.state.activeHarness = 'alfred';
+      document.querySelectorAll('.rail-item[data-harness]').forEach(el => {
+        el.classList.toggle('active', el.dataset.harness === 'alfred');
+      });
+      const pillHarnessName = document.getElementById('pillHarnessName');
+      if (pillHarnessName) pillHarnessName.textContent = 'ALFRED';
+      const currentNameEl = document.getElementById('currentHarnessName');
+      const currentBadgeEl = document.getElementById('activeHarnessBadge');
+      if (currentNameEl) currentNameEl.textContent = 'ALFRED';
+      if (currentBadgeEl) currentBadgeEl.textContent = 'A';
+      await this.loadSessionsForHarness('alfred');
+      await this.selectSession({
+        id: thread.id,
+        harness: 'alfred',
+        title: thread.title,
+        surface: 'gui',
+        project_path: thread.workspace_path,
+      });
+    } catch (e) {
+      this.toast(`Could not fork session: ${e.message}`, 'error', 6000);
+      if (btn) { btn.disabled = false; btn.textContent = 'Fork to ALFRED Chat'; }
+    }
+  }
+
+  async resumeExternalInAgent(item) {
+    const mapKind = {
+      claude: 'claude',
+      codex: 'codex',
+      hermes: 'hermes',
+      opencode: 'opencode',
+      agy: 'agy',
+      antigravity: 'agy',
+      cursor: 'cursor-agent',
+    };
+    const kind = mapKind[String(item.harness || '').toLowerCase()] || 'shell';
+    const cwd = item.project_path || this.state.context?.project_path || null;
+    const name = String(item.title || item.harness || 'agent').slice(0, 32);
+    this.switchDrawerTab('fleet');
+    this.setDrawerOpen(true);
+    try {
+      const res = await this.api('/api/agents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, name, cwd }),
+      });
+      const payload = await res.json();
+      const paneId = payload.pane_id || payload.agent?.id;
+      this.toast(`Opened ${kind} pane${paneId ? ` (${paneId})` : ''}.`, 'success');
+      await this.fetchAgents();
+      if (paneId) this.selectAgent(paneId);
+    } catch (e) {
+      this.toast(`Could not resume in agent pane: ${e.message}`, 'error', 6500);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Chat & Messaging Engine
+  // -------------------------------------------------------------------------
+
+  async createNewChat() {
+    if (this.state.isCreatingChat) return false;
+
+    if (this.state.isStreaming) {
+      const shouldStop = await this.confirmAction({
+        title: 'A turn is running',
+        message: 'Starting a new conversation will stop the active turn. Stop it and continue?',
+        label: 'Stop & create',
+        danger: true,
+      });
+      if (!shouldStop) return false;
+      await this.stopCurrentTurn({ force: true });
+    }
+
+    this.state.isCreatingChat = true;
+    const newChatBtn = document.getElementById('btnNewChat');
+    if (newChatBtn) {
+      newChatBtn.disabled = true;
+      newChatBtn.setAttribute('aria-busy', 'true');
+    }
+
+    try {
+      const res = await this.api('/api/threads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'New Conversation',
+          workspace: this.state.context.project_path || '',
+          harness: this.state.activeHarness,
+        })
+      });
+
+      const thread = await res.json();
+      if (!thread || !thread.id) throw new Error('Server did not return a thread id');
+
+      this.state.activeThreadId = thread.id;
+      this.state.streamCard = null;
+      this.setStreamingState(false);
+      this.clearChatView();
+
+      const stageTitle = document.getElementById('stageThreadTitle');
+      if (stageTitle) stageTitle.textContent = 'New Conversation';
+
+      this.ensureChatWS(thread.id);
+      this.loadSessionsForHarness(this.state.activeHarness);
+      document.getElementById('chatInput')?.focus({ preventScroll: true });
+      return true;
+    } catch (e) {
+      console.warn('Failed to create new chat:', e);
+      this.toast(`Could not create a conversation: ${e.message}`, 'error', 6000);
+      return false;
+    } finally {
+      this.state.isCreatingChat = false;
+      if (newChatBtn) {
+        newChatBtn.disabled = false;
+        newChatBtn.removeAttribute('aria-busy');
+      }
+    }
+  }
+
+  clearChatView() {
+    const emptyState = document.getElementById('emptyState');
+    const messagesList = document.getElementById('messagesList');
+    if (emptyState) emptyState.style.display = 'flex';
+    if (messagesList) {
+      messagesList.style.display = 'none';
+      messagesList.innerHTML = '';
+      messagesList.setAttribute('aria-busy', 'false');
+      messagesList.classList.remove('is-stale');
+    }
+    this.state.streamCard = null;
+    this.updateTokenCount();
+  }
+
+  async loadAlfredThread(threadId) {
+    if (!threadId) return;
+    const requestId = ++this.state.threadRequestId;
+    const messagesList = document.getElementById('messagesList');
+    const emptyState = document.getElementById('emptyState');
+
+    if (emptyState) emptyState.style.display = 'none';
+    if (messagesList) {
+      messagesList.style.display = 'flex';
+      messagesList.setAttribute('aria-busy', 'true');
+      messagesList.classList.add('is-stale');
+    }
+    this.renderThreadSkeleton();
+
+    try {
+      const res = await this.api(`/api/threads/${encodeURIComponent(threadId)}`);
+      if (requestId !== this.state.threadRequestId || threadId !== this.state.activeThreadId) return;
+      const detail = await res.json();
+      this.renderThreadMessages(detail.messages || []);
+    } catch (e) {
+      if (requestId !== this.state.threadRequestId || threadId !== this.state.activeThreadId) return;
+      console.warn('Failed to load thread messages:', e);
+      this.renderThreadError(threadId, e.message);
+    } finally {
+      if (requestId === this.state.threadRequestId && messagesList) {
+        messagesList.setAttribute('aria-busy', 'false');
+        messagesList.classList.remove('is-stale');
+      }
+    }
+  }
+
+  renderThreadError(threadId, message) {
+    const messagesList = document.getElementById('messagesList');
+    const emptyState = document.getElementById('emptyState');
+    if (!messagesList) return;
+    if (emptyState) emptyState.style.display = 'none';
+    messagesList.style.display = 'flex';
+    messagesList.innerHTML = '';
+
+    const card = document.createElement('article');
+    card.className = 'message-card thread-error-card';
+    const body = document.createElement('div');
+    body.className = 'msg-body';
+    const title = document.createElement('div');
+    title.className = 'msg-author';
+    title.textContent = 'Could not load this conversation';
+    const text = document.createElement('div');
+    text.className = 'msg-content';
+    text.textContent = message || 'The server did not return thread data.';
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn-stage-action';
+    retry.textContent = 'Retry';
+    retry.addEventListener('click', () => this.loadAlfredThread(threadId));
+    text.appendChild(document.createElement('br'));
+    text.appendChild(retry);
+    body.appendChild(title);
+    body.appendChild(text);
+    card.appendChild(body);
+    messagesList.appendChild(card);
+  }
+
+  renderThreadMessages(messages) {
+    const emptyState = document.getElementById('emptyState');
+    const messagesList = document.getElementById('messagesList');
+    if (!messagesList) return;
+
+    if (!messages || messages.length === 0) {
+      if (emptyState) emptyState.style.display = 'flex';
+      messagesList.style.display = 'none';
+      messagesList.innerHTML = '';
+      this.state.streamCard = null;
+      this.updateTokenCount();
+      this.updateScrollButton();
+      return;
+    }
+
+    if (emptyState) emptyState.style.display = 'none';
+    messagesList.style.display = 'flex';
+    messagesList.innerHTML = '';
+    this.state.streamCard = null;
+
+    messages.forEach((msg, idx) => this.appendMessageCard(msg, idx));
+    this.scrollToBottom(true);
+    this.updateTokenCount();
+    requestAnimationFrame(() => this.updateScrollButton());
+  }
+
+  appendMessageCard(msg = {}, index = null) {
+    const messagesList = document.getElementById('messagesList');
+    if (!messagesList) return null;
+
+    const isUser = msg.role === 'user';
+    const isPending = !!msg.pending;
+    const msgIdx = Number.isInteger(index) ? index : messagesList.querySelectorAll('.message-card').length;
+    const card = document.createElement('article');
+    card.className = `message-card ${isUser ? 'user' : 'assistant'}${isPending ? ' is-pending' : ''}`;
+    card.dataset.msgIndex = String(msgIdx);
+    card.dataset.rawContent = String(msg.content || '');
+    if (msg.id) card.id = `msg-${msg.id}`;
+
+    const avatarHtml = isUser
+      ? `<div class="msg-avatar avatar-operator">OP</div>`
+      : `<div class="msg-avatar avatar-assistant"><svg class="icon-sm" aria-hidden="true"><use href="#icon-bowtie"></use></svg></div>`;
+
+    const authorName = isUser ? 'Operator' : 'ALFRED';
+    const modelName = msg.model || this.state.brain?.model || '—';
+    const modelTag = isUser ? '' : `<span class="msg-model-tag">${this.escapeHtml(modelName)}</span>`;
+
+    let toolsHtml = '';
+    if (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
+      const rows = msg.tool_calls.map(t => {
+        const done = t.ok === true || t.ok === false;
+        const badge = t.ok === true ? '✓' : (t.ok === false ? '✗' : '');
+        return `
+          <div class="tool-item-row" data-done="${done ? '1' : '0'}" data-ok="${t.ok === false ? 'false' : 'true'}" data-tool-id="${this.escapeHtml(t.id || '')}">
+            <span class="tool-badge-ok" aria-hidden="true">${badge}</span>
+            <span class="tool-row-main">
+              <span class="tool-row-name">${this.escapeHtml(t.name || 'tool')}</span>
+              <span class="tool-row-brief">${this.escapeHtml(t.brief || '')}</span>
+            </span>
+            <span class="tool-row-meta">${done ? '<span class="tool-duration">done</span>' : '<span class="tool-duration">running</span>'}</span>
+          </div>
+        `;
+      }).join('');
+      toolsHtml = `
+        <div class="tool-summary-card${msg.tool_calls.some(t => t.ok === false) ? ' has-failure' : ''}">
+          <button class="tool-summary-toggle" type="button" aria-expanded="false">
+            <div class="tool-summary-left">
+              <svg class="icon-xs" aria-hidden="true"><use href="#icon-check"></use></svg>
+              <span class="tool-summary-actions">${msg.tool_calls.length} action${msg.tool_calls.length === 1 ? '' : 's'}</span>
+            </div>
+            <svg class="icon-xs tool-chevron" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
+          </button>
+          <div class="tool-details-list">${rows}</div>
+        </div>
+      `;
+    }
+
+    card.innerHTML = `
+      ${avatarHtml}
+      <div class="msg-body">
+        <div class="msg-header">
+          <span class="msg-author">${authorName}</span>
+          ${modelTag}
+          <span class="msg-time">${this.formatRelativeTime(msg.timestamp)}</span>
+        </div>
+        <div class="msg-content ${isUser ? 'user-bubble' : ''}${isPending ? ' is-pending' : ''}">
+          <div class="msg-text${isPending ? ' is-streaming' : ''}"></div>
+          ${toolsHtml}
+          <div class="msg-actions" role="group" aria-label="Message actions">
+            <button type="button" class="msg-action" data-msg-action="copy" title="Copy message">
+              <svg class="icon-xs" aria-hidden="true"><use href="#icon-copy"></use></svg>
+              <span>Copy</span>
+            </button>
+            ${isUser ? `
+            <button type="button" class="msg-action" data-msg-action="edit" title="Edit and resend from here">
+              <svg class="icon-xs" aria-hidden="true"><use href="#icon-edit"></use></svg>
+              <span>Edit</span>
+            </button>` : `
+            <button type="button" class="msg-action" data-msg-action="regenerate" title="Regenerate this response">
+              <svg class="icon-xs" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+              <span>Regenerate</span>
+            </button>
+            <button type="button" class="msg-action" data-msg-action="retry" title="Put this reply in the composer">
+              <svg class="icon-xs" aria-hidden="true"><use href="#icon-arrow-up-right"></use></svg>
+              <span>Reuse</span>
+            </button>`}
+          </div>
+        </div>
+      </div>
+    `;
+
+    const textEl = card.querySelector('.msg-text');
+    if (textEl) textEl.innerHTML = this.formatMarkdown(msg.content || '');
+
+    if (isPending) {
+      const thinking = document.createElement('div');
+      thinking.className = 'msg-thinking';
+      thinking.textContent = 'Working…';
+      card.querySelector('.msg-content')?.insertBefore(thinking, textEl);
+    }
+
+    if (msg.approval && msg.approval.status === 'pending') {
+      card.querySelector('.msg-content')?.appendChild(this.buildApprovalCard(msg.approval));
+    }
+
+    messagesList.appendChild(card);
+    this.scheduleTokenCount();
+    return card;
+  }
+
+  buildApprovalCard(approval) {
+    const wrap = document.createElement('div');
+    wrap.className = 'approval-card';
+    wrap.id = `approval-${approval.id}`;
+    wrap.setAttribute('role', 'alert');
+    wrap.dataset.approvalId = approval.id;
+
+    const header = document.createElement('div');
+    header.className = 'approval-header';
+    header.innerHTML = `
+      <div class="approval-title-wrap">
+        <svg class="icon-sm" aria-hidden="true"><use href="#icon-shield"></use></svg>
+        <span>Approval required</span>
+      </div>
+    `;
+
+    const command = document.createElement('div');
+    command.className = 'approval-command';
+    command.textContent = `$ ${approval.prompt || ''}`;
+
+    const buttons = document.createElement('div');
+    buttons.className = 'approval-buttons';
+    const deny = document.createElement('button');
+    deny.type = 'button';
+    deny.className = 'btn-deny';
+    deny.textContent = 'Deny';
+    deny.addEventListener('click', () => this.answerApproval(approval.id, false));
+    const allow = document.createElement('button');
+    allow.type = 'button';
+    allow.className = 'btn-allow';
+    allow.textContent = 'Allow once';
+    allow.addEventListener('click', () => this.answerApproval(approval.id, true));
+    buttons.appendChild(deny);
+    buttons.appendChild(allow);
+
+    wrap.appendChild(header);
+    wrap.appendChild(command);
+    wrap.appendChild(buttons);
+    return wrap;
+  }
+
+  async sendMessage({ fromVoice = false, overrideText = null, replaceFrom = null } = {}) {
+    const input = document.getElementById('chatInput');
+    if (!input && overrideText === null) return;
+    const isDirectOverride = overrideText !== null;
+    const draftText = isDirectOverride ? String(overrideText).trim() : input.value.trim();
+    if (!draftText && this.state.attachments.length === 0) return;
+    let text = draftText || 'Review the attached file.';
+
+    // Slash commands run locally. A double slash escapes the prefix so the
+    // literal text can still reach the model.
+    if (!fromVoice && !isDirectOverride && text.startsWith('/') && !text.includes('\n')) {
+      if (text.startsWith('//')) {
+        text = text.slice(1);
+      } else {
+        this.closeSlashMenu();
+        await this.handleSlashCommand(text);
+        return;
+      }
+    }
+
+    // Typing/sending by hand takes over from a pending voice capture so its
+    // transcript cannot arrive later and send an unrelated second message.
+    if (this.state.voiceListening && !fromVoice) {
+      await this.stopVoiceListen();
+    }
+
+    if (this.state.isStreaming && !Number.isInteger(replaceFrom)) {
+      if (!isDirectOverride && input) {
+        this.state.queuedPrompts.push({
+          text,
+          attachments: this.state.attachments.slice(),
+        });
+        input.value = '';
+        input.style.height = 'auto';
+        this.clearAttachments();
+        this.renderComposerQueue();
+        this.toast('Queued to send after the current turn completes.', 'info', 2600);
+      } else {
+        this.toast('A turn is already running. Stop it before editing or regenerating.', 'info');
+      }
+      return;
+    }
+    if (this.state.isCreatingChat) return;
+
+    const draft = input ? input.value : '';
+
+    if (!this.state.activeThreadId) {
+      const created = await this.createNewChat();
+      if (!created) {
+        if (input) {
+          input.value = draft;
+          this.autoResizeComposer();
+        }
+        return;
+      }
+    }
+
+    const threadId = this.state.activeThreadId;
+    if (!threadId) {
+      this.toast('No active conversation. Could not send the message.', 'error');
+      return;
+    }
+
+    if (!isDirectOverride && input) {
+      input.value = '';
+      input.style.height = 'auto';
+    }
+
+    const attachments = this.state.attachments.slice();
+    const attachmentNote = attachments.length
+      ? `\n\n${attachments.map(a => `Attached: ${a.name}`).join('\n')}`
+      : '';
+    const outgoingText = this.buildOutgoingText(text);
+
+    const emptyState = document.getElementById('emptyState');
+    const messagesList = document.getElementById('messagesList');
+    if (emptyState) emptyState.style.display = 'none';
+    if (messagesList) messagesList.style.display = 'flex';
+
+    this._streamBuffer = '';
+    this._manualStop = false;
+    if (this._streamFlushTimer) {
+      clearTimeout(this._streamFlushTimer);
+      this._streamFlushTimer = null;
+    }
+
+    const stamp = Date.now();
+    const now = Math.floor(stamp / 1000);
+    const userCard = this.appendMessageCard({
+      id: `local-user-${stamp}`,
+      role: 'user',
+      content: `${text}${attachmentNote}`,
+      timestamp: now,
+    });
+    const assistantCard = this.appendMessageCard({
+      id: `local-asst-${stamp}`,
+      role: 'assistant',
+      content: '',
+      timestamp: now,
+      pending: true,
+    });
+    this.state.streamCard = assistantCard;
+    this.setStreamingState(true, threadId);
+    this.startTurnActivity();
+    this.scrollToBottom(true);
+
+    try {
+      await this.ensureChatWS(threadId);
+      const bodyPayload = { text: outgoingText, harness: this.state.activeHarness };
+      if (Number.isInteger(replaceFrom)) bodyPayload.replace_from = replaceFrom;
+      const res = await fetch(`/api/threads/${encodeURIComponent(threadId)}/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyPayload),
+      });
+      if (!res.ok) {
+        let detail = '';
+        try {
+          const payload = await res.clone().json();
+          detail = payload.error || '';
+        } catch (_) {
+          // ignore non-json
+        }
+        throw new Error(detail || `Send failed (${res.status})`);
+      }
+      this.clearAttachments();
+    } catch (e) {
+      userCard?.remove();
+      assistantCard?.remove();
+      this.state.streamCard = null;
+      this.setStreamingState(false);
+      this.stopTurnActivity();
+      input.value = draft;
+      this.autoResizeComposer();
+      input.focus({ preventScroll: true });
+      this.toast(`Message not sent: ${e.message}`, 'error', 6500);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Voice — hands-free listening that auto-sends the spoken request
+  // -------------------------------------------------------------------------
+
+  setVoiceListeningUI(listening) {
+    this.state.voiceListening = !!listening;
+    const btn = document.getElementById('btnMic');
+    if (btn) {
+      btn.classList.toggle('listening', !!listening);
+      btn.setAttribute('aria-pressed', listening ? 'true' : 'false');
+      btn.title = listening ? 'Stop listening (Ctrl+Shift+M)' : 'Talk to ALFRED (Ctrl+Shift+M)';
+      btn.setAttribute('aria-label', listening ? 'Stop listening' : 'Talk to ALFRED');
+    }
+    const strip = document.getElementById('voiceStrip');
+    if (strip) strip.hidden = !listening;
+    document.getElementById('composerCard')?.classList.toggle('is-listening', !!listening);
+    const input = document.getElementById('chatInput');
+    if (input) {
+      input.placeholder = listening ? 'Listening… speak your request' : 'Ask ALFRED anything…';
+    }
+  }
+
+  async toggleVoiceListen() {
+    if (this.state.voiceListening) {
+      await this.stopVoiceListen();
+      return;
+    }
+    await this.startVoiceListen();
+  }
+
+  async startVoiceListen() {
+    if (this.state.voiceListening) return;
+    this.closeSlashMenu();
+    if (this.state.isStreaming) {
+      this.toast('Stop the active turn before talking to ALFRED.', 'info');
+      return;
+    }
+
+    this.state.voiceSession += 1;
+    const session = this.state.voiceSession;
+    this.setVoiceListeningUI(true);
+    document.getElementById('chatInput')?.focus({ preventScroll: true });
+
+    try {
+      const res = await this.api('/api/voice/listen', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ max_seconds: 10 }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (session !== this.state.voiceSession) return;
+
+      const heard = String(data.heard || '').trim();
+      if (!heard) {
+        this.toast(data.note || 'Didn’t catch that. Try again.', 'info', 4200);
+        return;
+      }
+
+      const input = document.getElementById('chatInput');
+      if (input) {
+        input.value = heard;
+        this.autoResizeComposer();
+      }
+      if (this.state.isStreaming) {
+        this.toast('Heard you — the request is in the composer.', 'info', 4200);
+        return;
+      }
+      await this.sendMessage({ fromVoice: true });
+    } catch (e) {
+      if (session !== this.state.voiceSession) return;
+      this.toast(`Voice listen failed: ${e.message}`, 'error', 6500);
+    } finally {
+      if (session === this.state.voiceSession) this.setVoiceListeningUI(false);
+    }
+  }
+
+  async stopVoiceListen() {
+    if (!this.state.voiceListening) return;
+    this.state.voiceSession += 1;
+    this.setVoiceListeningUI(false);
+    try {
+      await this.api('/api/voice/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+    } catch (_) {
+      // Capture may already have ended on its own.
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Composer actions, attachments, and turn activity
+  // -------------------------------------------------------------------------
+
+  toggleComposerActions() {
+    const menu = document.getElementById('composerActionsMenu');
+    const btn = document.getElementById('btnComposerActions');
+    if (!menu) return;
+    const willOpen = menu.hidden;
+    this.closeAutonomyMenu();
+    menu.hidden = !willOpen;
+    btn?.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    if (willOpen) {
+      requestAnimationFrame(() => menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true }));
+    }
+  }
+
+  closeComposerActions() {
+    const menu = document.getElementById('composerActionsMenu');
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    document.getElementById('btnComposerActions')?.setAttribute('aria-expanded', 'false');
+  }
+
+  runComposerAction(action) {
+    this.closeComposerActions();
+    switch (action) {
+      case 'attach':
+        this.triggerAttach();
+        break;
+      case 'attach-diff':
+        this.attachWorkingDiff();
+        break;
+      case 'palette':
+        this.openPalette();
+        break;
+      case 'agents':
+        this.switchDrawerTab('fleet');
+        this.setDrawerOpen(true);
+        break;
+      case 'screen':
+        this.switchDrawerTab('screen');
+        this.setDrawerOpen(true);
+        break;
+      case 'diff':
+        this.switchDrawerTab('diff');
+        this.setDrawerOpen(true);
+        this.fetchDiff({ force: true });
+        break;
+      case 'settings':
+        this.openSettings();
+        break;
+    }
+  }
+
+  triggerAttach() {
+    document.getElementById('composerFileInput')?.click();
+  }
+
+  async handleAttachmentFiles(files) {
+    if (!Array.isArray(files) || files.length === 0) return;
+
+    const MAX_FILE = 96 * 1024;
+    const MAX_TOTAL = 192 * 1024;
+    const MAX_FILES = 5;
+
+    for (const file of files) {
+      if (this.state.attachments.length >= MAX_FILES) {
+        this.toast(`You can attach up to ${MAX_FILES} files per message.`, 'info', 4000);
+        break;
+      }
+      if (file.size > MAX_FILE) {
+        this.toast(`${file.name} is larger than 96 KB. Attach a smaller text file.`, 'error', 5000);
+        continue;
+      }
+      const currentTotal = this.state.attachments.reduce((sum, a) => sum + a.size, 0);
+      if (currentTotal + file.size > MAX_TOTAL) {
+        this.toast('Attachments are limited to 192 KB in total.', 'error', 5000);
+        break;
+      }
+
+      try {
+        const content = await file.text();
+        if (!content.trim()) {
+          this.toast(`${file.name} is empty.`, 'info', 3200);
+          continue;
+        }
+        this.state.attachmentSeq += 1;
+        this.state.attachments.push({
+          id: `att-${this.state.attachmentSeq}`,
+          name: file.name || 'attachment.txt',
+          size: file.size || content.length,
+          content,
+        });
+      } catch (e) {
+        this.toast(`Could not read ${file.name}: ${e.message}`, 'error', 5000);
+      }
+    }
+
+    this.renderAttachments();
+    document.getElementById('chatInput')?.focus({ preventScroll: true });
+  }
+
+  renderAttachments() {
+    const wrap = document.getElementById('composerAttachments');
+    if (!wrap) return;
+    const items = this.state.attachments || [];
+    wrap.innerHTML = '';
+    wrap.hidden = items.length === 0;
+    if (items.length === 0) return;
+
+    items.forEach(att => {
+      const chip = document.createElement('div');
+      chip.className = 'attachment-chip';
+      chip.innerHTML = `
+        <svg class="icon-xs" aria-hidden="true"><use href="#icon-file"></use></svg>
+        <span class="attachment-name">${this.escapeHtml(att.name)}</span>
+        <span class="attachment-size">${this.formatBytes(att.size)}</span>
+        <button type="button" class="attachment-remove" data-attachment-id="${this.escapeHtml(att.id)}" title="Remove attachment" aria-label="Remove ${this.escapeHtml(att.name)}">
+          <svg class="icon-xs" aria-hidden="true"><use href="#icon-x"></use></svg>
+        </button>
+      `;
+      wrap.appendChild(chip);
+    });
+  }
+
+  removeAttachment(id) {
+    this.state.attachments = (this.state.attachments || []).filter(a => a.id !== id);
+    this.renderAttachments();
+    document.getElementById('chatInput')?.focus({ preventScroll: true });
+  }
+
+  clearAttachments() {
+    this.state.attachments = [];
+    this.renderAttachments();
+  }
+
+  buildOutgoingText(base) {
+    const body = String(base || '');
+    const items = this.state.attachments || [];
+    if (items.length === 0) return body;
+    const blocks = items.map(att =>
+      `\n\n--- Attached file: ${att.name} ---\n\n${att.content}`
+    ).join('');
+    return `${body}${blocks}`;
+  }
+
+  formatBytes(bytes) {
+    const n = Number(bytes) || 0;
+    if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+    if (n >= 1024) return `${Math.round(n / 1024)} KB`;
+    return `${n} B`;
+  }
+
+  async copyText(text, label = 'Copied') {
+    const value = String(text || '');
+    if (!value) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard API unavailable');
+      await navigator.clipboard.writeText(value);
+      this.toast(label, 'success', 1800);
+    } catch (_) {
+      const area = document.createElement('textarea');
+      area.value = value;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.top = '-1000px';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand('copy');
+        this.toast(label, 'success', 1800);
+      } catch (e) {
+        this.toast('Could not copy to the clipboard.', 'error', 3200);
+      }
+      area.remove();
+    }
+  }
+
+  startTurnActivity(label = 'ALFRED is working') {
+    const strip = document.getElementById('turnActivity');
+    const labelEl = document.getElementById('turnActivityLabel');
+    const toolEl = document.getElementById('turnActivityTool');
+    const timeEl = document.getElementById('turnActivityTime');
+    this.state.turnStartedAt = Date.now();
+    this.state.turnTool = '';
+    if (strip) strip.hidden = false;
+    if (labelEl) labelEl.textContent = label;
+    if (toolEl) toolEl.textContent = '';
+    if (timeEl) timeEl.textContent = '0s';
+
+    if (this._turnTimer) clearInterval(this._turnTimer);
+    this._turnTimer = setInterval(() => {
+      if (!this.state.isStreaming) return;
+      const secs = Math.floor((Date.now() - this.state.turnStartedAt) / 1000);
+      const el = document.getElementById('turnActivityTime');
+      if (el) el.textContent = secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${secs % 60}s`;
+    }, 1000);
+  }
+
+  updateTurnActivity({ label, tool } = {}) {
+    if (!this.state.isStreaming) return;
+    if (label) {
+      const el = document.getElementById('turnActivityLabel');
+      if (el) el.textContent = label;
+    }
+    if (tool !== undefined) {
+      this.state.turnTool = tool || '';
+      const el = document.getElementById('turnActivityTool');
+      if (el) el.textContent = tool || '';
+    }
+  }
+
+  stopTurnActivity() {
+    if (this._turnTimer) {
+      clearInterval(this._turnTimer);
+      this._turnTimer = null;
+    }
+    this.state.turnStartedAt = 0;
+    this.state.turnTool = '';
+    const strip = document.getElementById('turnActivity');
+    if (strip) strip.hidden = true;
+    const toolEl = document.getElementById('turnActivityTool');
+    if (toolEl) toolEl.textContent = '';
+  }
+
+  // -------------------------------------------------------------------------
+  // Slash commands - local composer actions, never sent to the model
+  // -------------------------------------------------------------------------
+
+  getSlashCommands() {
+    return [
+      {
+        name: 'new',
+        group: 'Conversation',
+        usage: '/new',
+        summary: 'Start a new conversation',
+        run: () => this.createNewChat(),
+      },
+      {
+        name: 'clear',
+        group: 'Conversation',
+        usage: '/clear',
+        summary: 'Clear the current chat view',
+        run: () => {
+          if (this.state.isStreaming) {
+            this.toast('Stop the active turn before clearing the view.', 'info', 3600);
+            return;
+          }
+          this.clearChatView();
+          this.toast('Chat view cleared. Stored messages are unchanged.', 'info', 3200);
+        },
+      },
+      {
+        name: 'tools',
+        group: 'Conversation',
+        usage: '/tools [on|off]',
+        summary: 'Toggle tool call cards in chat',
+        takesArg: true,
+        run: (args) => this.toggleToolCards(args),
+      },
+      {
+        name: 'rename',
+        group: 'Conversation',
+        usage: '/rename <title>',
+        summary: 'Rename the active conversation',
+        requiresArg: true,
+        takesArg: true,
+        run: (args) => this.renameActiveThread(args),
+      },
+      {
+        name: 'delete',
+        group: 'Conversation',
+        usage: '/delete',
+        summary: 'Delete the active conversation',
+        danger: true,
+        run: () => this.deleteActiveConversation(),
+      },
+      {
+        name: 'stop',
+        group: 'Conversation',
+        usage: '/stop',
+        summary: 'Stop the running agent turn',
+        run: () => this.stopTurnFromCommand(),
+      },
+      {
+        name: 'model',
+        aliases: ['models', 'brain'],
+        group: 'Workspace',
+        usage: '/model [filter]',
+        summary: 'Open the brain & model picker',
+        takesArg: true,
+        run: (args) => this.openBrainPicker(args),
+      },
+      {
+        name: 'workspace',
+        aliases: ['ws', 'open'],
+        group: 'Workspace',
+        usage: '/workspace <path>',
+        summary: 'Switch ALFRED to another workspace folder',
+        requiresArg: true,
+        takesArg: true,
+        run: (args) => this.switchWorkspace(args),
+      },
+      {
+        name: 'settings',
+        aliases: ['prefs', 'preferences'],
+        group: 'Interface',
+        usage: '/settings',
+        summary: 'Open interface settings',
+        run: () => this.openSettings(),
+      },
+      {
+        name: 'apps',
+        aliases: ['app'],
+        group: 'Workspace',
+        usage: '/apps [query]',
+        summary: 'Search the app index and launch something',
+        takesArg: true,
+        run: (args) => this.openPalette(args),
+      },
+      {
+        name: 'fleet',
+        aliases: ['herd', 'agents'],
+        group: 'Workspace',
+        usage: '/fleet',
+        summary: 'Open the fleet and agent drawer',
+        run: () => {
+          this.switchDrawerTab('fleet');
+          this.setDrawerOpen(true);
+        },
+      },
+      {
+        name: 'diff',
+        aliases: ['changes'],
+        group: 'Workspace',
+        usage: '/diff',
+        summary: 'Open the live working tree diff panel',
+        run: () => {
+          this.switchDrawerTab('diff');
+          this.setDrawerOpen(true);
+          this.fetchDiff({ force: true });
+        },
+      },
+      {
+        name: 'review',
+        group: 'Workspace',
+        usage: '/review',
+        summary: 'Ask ALFRED to review the working tree diff',
+        run: () => this.askReviewWorkingDiff(),
+      },
+      {
+        name: 'agent',
+        group: 'Workspace',
+        usage: '/agent [kind]',
+        summary: 'Open interactive PTY agent pane or spawn a kind',
+        takesArg: true,
+        run: (args) => {
+          this.switchDrawerTab('fleet');
+          this.setDrawerOpen(true);
+          if (args) {
+            const sel = document.getElementById('agentKindSelect');
+            if (sel && Array.from(sel.options).some(o => o.value === args.trim())) {
+              sel.value = args.trim();
+            }
+          }
+          document.getElementById('agentNameInput')?.focus({ preventScroll: true });
+        },
+      },
+      {
+        name: 'say',
+        aliases: ['listen', 'voice', 'mic'],
+        group: 'Voice',
+        usage: '/say',
+        summary: 'Talk to ALFRED and auto-send the transcript',
+        run: () => this.startVoiceListen(),
+      },
+      {
+        name: 'help',
+        aliases: ['commands'],
+        group: 'Help',
+        usage: '/help',
+        summary: 'Show this command reference',
+        run: () => this.openSlashHelp(),
+      },
+    ];
+  }
+
+  getSlashMenuQuery() {
+    const input = document.getElementById('chatInput');
+    if (!input) return null;
+    const value = input.value;
+    if (!value.startsWith('/') || value.startsWith('//') || value.includes('\n')) return null;
+    const match = value.match(/^\/([A-Za-z0-9_-]*)$/);
+    return match ? match[1].toLowerCase() : null;
+  }
+
+  updateSlashMenu() {
+    const query = this.getSlashMenuQuery();
+    if (query === null) {
+      this.closeSlashMenu();
+      return;
+    }
+
+    const matches = this.getSlashCommands().filter(cmd => {
+      if (!query) return true;
+      const names = [cmd.name, ...(cmd.aliases || [])];
+      return names.some(name => name.startsWith(query));
+    });
+
+    this.state.slashQuery = query;
+    this.state.slashMatches = matches;
+    this.state.slashIndex = 0;
+    this.renderSlashMenu();
+  }
+
+  slashArgLabel(cmd) {
+    const usage = cmd.usage || '';
+    const prefix = `/${cmd.name}`;
+    return usage.startsWith(prefix) ? usage.slice(prefix.length).trim() : '';
+  }
+
+  renderSlashMenu() {
+    const menu = document.getElementById('slashMenu');
+    const listEl = document.getElementById('slashMenuList');
+    const input = document.getElementById('chatInput');
+    if (!menu || !listEl) return;
+
+    const matches = this.state.slashMatches || [];
+    menu.hidden = false;
+    this.state.slashMenuOpen = true;
+    input?.setAttribute('aria-expanded', 'true');
+    listEl.innerHTML = '';
+
+    if (matches.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'slash-empty';
+      empty.setAttribute('role', 'status');
+      empty.textContent = this.state.slashQuery
+        ? `No commands match /${this.state.slashQuery}. Press Enter to try it anyway, or start with // to send it as text.`
+        : 'No commands available.';
+      listEl.appendChild(empty);
+      input?.removeAttribute('aria-activedescendant');
+      return;
+    }
+
+    matches.forEach((cmd, idx) => {
+      const item = document.createElement('div');
+      item.className = `slash-item${idx === 0 ? ' selected' : ''}${cmd.danger ? ' is-danger' : ''}`;
+      item.id = `slash-opt-${idx}`;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', idx === 0 ? 'true' : 'false');
+      item.dataset.command = cmd.name;
+
+      const main = document.createElement('div');
+      main.className = 'slash-item-main';
+      const name = document.createElement('span');
+      name.className = 'slash-item-name';
+      name.textContent = `/${cmd.name}`;
+      const desc = document.createElement('span');
+      desc.className = 'slash-item-desc';
+      desc.textContent = cmd.summary;
+      main.appendChild(name);
+      main.appendChild(desc);
+
+      const arg = document.createElement('span');
+      arg.className = 'slash-item-arg';
+      arg.textContent = this.slashArgLabel(cmd);
+
+      item.appendChild(main);
+      item.appendChild(arg);
+      item.addEventListener('pointerdown', (e) => e.preventDefault());
+      item.addEventListener('click', () => this.applySlashSelection(cmd, true));
+      listEl.appendChild(item);
+    });
+
+    input?.setAttribute('aria-activedescendant', 'slash-opt-0');
+  }
+
+  closeSlashMenu() {
+    const menu = document.getElementById('slashMenu');
+    if (menu) menu.hidden = true;
+    const input = document.getElementById('chatInput');
+    input?.setAttribute('aria-expanded', 'false');
+    input?.removeAttribute('aria-activedescendant');
+    this.state.slashMenuOpen = false;
+    this.state.slashQuery = '';
+    this.state.slashIndex = 0;
+    this.state.slashMatches = [];
+  }
+
+  scrollSlashSelection() {
+    const listEl = document.getElementById('slashMenuList');
+    const selected = listEl?.querySelector('.slash-item.selected');
+    selected?.scrollIntoView({ block: 'nearest' });
+  }
+
+  handleSlashMenuKeydown(e) {
+    if (!this.state.slashMenuOpen) return false;
+    const matches = this.state.slashMatches || [];
+
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && matches.length) {
+      e.preventDefault();
+      const direction = e.key === 'ArrowDown' ? 1 : -1;
+      this.state.slashIndex = (this.state.slashIndex + direction + matches.length) % matches.length;
+      const items = document.querySelectorAll('#slashMenuList .slash-item');
+      items.forEach((item, idx) => {
+        const selected = idx === this.state.slashIndex;
+        item.classList.toggle('selected', selected);
+        item.setAttribute('aria-selected', selected ? 'true' : 'false');
+        if (selected) {
+          document.getElementById('chatInput')?.setAttribute('aria-activedescendant', item.id);
+        }
+      });
+      this.scrollSlashSelection();
+      return true;
+    }
+
+    if (e.key === 'Tab' && !e.shiftKey) {
+      if (!matches.length) {
+        this.closeSlashMenu();
+        return false;
+      }
+      e.preventDefault();
+      this.applySlashSelection(matches[this.state.slashIndex], false);
+      return true;
+    }
+
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!matches.length) {
+        this.closeSlashMenu();
+        this.sendMessage();
+        return true;
+      }
+      this.applySlashSelection(matches[this.state.slashIndex], true);
+      return true;
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      this.closeSlashMenu();
+      return true;
+    }
+
+    return false;
+  }
+
+  fillComposer(text) {
+    const input = document.getElementById('chatInput');
+    if (!input) return;
+    input.value = text;
+    this.autoResizeComposer();
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(text.length, text.length);
+  }
+
+  applySlashSelection(cmd, execute) {
+    if (!cmd) return;
+    if (execute && !cmd.requiresArg) {
+      this.closeSlashMenu();
+      const input = document.getElementById('chatInput');
+      if (input) {
+        input.value = '';
+        input.style.height = 'auto';
+      }
+      Promise.resolve(cmd.run('')).catch((e) => {
+        this.toast(`Command /${cmd.name} failed: ${e.message}`, 'error', 6500);
+      });
+      return;
+    }
+
+    this.fillComposer(`/${cmd.name}${cmd.takesArg ? ' ' : ''}`);
+    this.closeSlashMenu();
+  }
+
+  findSlashCommand(name) {
+    const lowered = String(name || '').toLowerCase();
+    return this.getSlashCommands().find(cmd => {
+      const names = [cmd.name, ...(cmd.aliases || [])];
+      return names.includes(lowered);
+    }) || null;
+  }
+
+  async handleSlashCommand(raw) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed || trimmed === '/') {
+      this.openSlashHelp();
+      return false;
+    }
+
+    const match = trimmed.match(/^\/([A-Za-z][A-Za-z0-9_-]*)(?:\s+([\s\S]*))?$/);
+    if (!match) {
+      this.toast('That slash command could not be parsed. Type /help for the command list.', 'info', 5000);
+      return false;
+    }
+
+    const name = match[1].toLowerCase();
+    const args = (match[2] || '').trim();
+    const cmd = this.findSlashCommand(name);
+    if (!cmd) {
+      const allNames = this.getSlashCommands().flatMap(c => [c.name, ...(c.aliases || [])]);
+      const near = allNames.find(n => n.startsWith(name) || name.startsWith(n));
+      const hint = near ? ` Did you mean /${near}?` : '';
+      this.toast(`Unknown command /${name}.${hint} Type /help for the command list.`, 'info', 6000);
+      return false;
+    }
+
+    if (cmd.name !== 'say' && this.state.voiceListening) {
+      await this.stopVoiceListen();
+    }
+
+    if (cmd.requiresArg && !args) {
+      this.fillComposer(`/${cmd.name} `);
+      this.toast(`Usage: ${cmd.usage}`, 'info', 3600);
+      return false;
+    }
+
+    const input = document.getElementById('chatInput');
+    if (input) {
+      input.value = '';
+      input.style.height = 'auto';
+    }
+
+    try {
+      await cmd.run(args);
+      return true;
+    } catch (e) {
+      this.toast(`Command /${cmd.name} failed: ${e.message}`, 'error', 6500);
+      return false;
+    }
+  }
+
+  toggleToolCards(args) {
+    const mode = String(args || '').toLowerCase();
+    const hiddenNow = document.body.classList.contains('tools-hidden');
+    let hidden;
+
+    if (['on', 'true', 'show'].includes(mode)) {
+      hidden = false;
+    } else if (['off', 'false', 'hide'].includes(mode)) {
+      hidden = true;
+    } else if (mode) {
+      this.toast('Usage: /tools on|off', 'info', 3200);
+      return;
+    } else {
+      hidden = !hiddenNow;
+    }
+
+    this.state.settings.showTools = !hidden;
+    this.applySettings();
+    this.syncSettingsControls();
+    this.saveSettings();
+    this.toast(`Tool call cards ${hidden ? 'hidden' : 'shown'}.`, 'info', 2800);
+  }
+
+  renderSlashHelp() {
+    const listEl = document.getElementById('slashHelpList');
+    if (!listEl) return;
+
+    const groups = new Map();
+    this.getSlashCommands().forEach(cmd => {
+      const group = cmd.group || 'Commands';
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(cmd);
+    });
+
+    const fragment = document.createDocumentFragment();
+    groups.forEach((commands, group) => {
+      const heading = document.createElement('div');
+      heading.className = 'slash-help-group';
+      heading.textContent = group.toUpperCase();
+      fragment.appendChild(heading);
+
+      commands.forEach(cmd => {
+        const row = document.createElement('div');
+        row.className = 'slash-help-row';
+
+        const usage = document.createElement('span');
+        usage.className = 'slash-help-usage';
+        usage.textContent = cmd.usage;
+
+        const desc = document.createElement('span');
+        desc.className = 'slash-help-desc';
+        desc.textContent = cmd.summary;
+        if (cmd.aliases?.length) {
+          const aliases = document.createElement('em');
+          aliases.textContent = ` \u00b7 Aliases: ${cmd.aliases.map(a => `/${a}`).join(', ')}`;
+          desc.appendChild(aliases);
+        }
+
+        row.appendChild(usage);
+        row.appendChild(desc);
+        fragment.appendChild(row);
+      });
+    });
+
+    listEl.replaceChildren(fragment);
+  }
+
+  openSlashHelp() {
+    const modal = document.getElementById('slashHelpModal');
+    if (!modal) return;
+    this.closeSlashMenu();
+    this.renderSlashHelp();
+    if (!modal.open) modal.showModal();
+    setTimeout(() => document.getElementById('btnCloseSlashHelp')?.focus({ preventScroll: true }), 30);
+  }
+
+  setStreamingState(isStreaming, threadId = null) {
+    this.state.isStreaming = !!isStreaming;
+    this.state.streamingThreadId = isStreaming ? (threadId || this.state.activeThreadId) : null;
+
+    const btn = document.getElementById('btnSend');
+    if (btn) {
+      if (isStreaming) {
+        btn.classList.add('streaming');
+        btn.innerHTML = `<svg class="icon-send" aria-hidden="true"><use href="#icon-stop"></use></svg>`;
+        btn.title = 'Stop agent turn';
+        btn.setAttribute('aria-label', 'Stop agent turn');
+      } else {
+        btn.classList.remove('streaming');
+        btn.innerHTML = `<svg class="icon-send" aria-hidden="true"><use href="#icon-send"></use></svg>`;
+        btn.title = 'Send message (Enter)';
+        btn.setAttribute('aria-label', 'Send message');
+      }
+    }
+
+    const messagesList = document.getElementById('messagesList');
+    if (messagesList) messagesList.setAttribute('aria-busy', isStreaming ? 'true' : 'false');
+
+    if (!isStreaming) {
+      this.stopTurnActivity();
+      const card = this.state.streamCard;
+      if (card) {
+        card.classList.remove('is-pending');
+        const content = card.querySelector('.msg-content');
+        content?.classList.remove('is-pending');
+        card.querySelector('.msg-text')?.classList.remove('is-streaming');
+        card.querySelector('.msg-thinking')?.remove();
+      }
+    }
+  }
+
+  async stopCurrentTurn({ force = false } = {}) {
+    this._manualStop = true;
+    const threadId = this.state.streamingThreadId || this.state.activeThreadId;
+    if (!threadId) {
+      this.setStreamingState(false);
+      return true;
+    }
+    try {
+      await this.api(`/api/threads/${encodeURIComponent(threadId)}/stop`, { method: 'POST' });
+      this.setStreamingState(false);
+      this.toast('Turn stopped.', 'info', 2600);
+      return true;
+    } catch (e) {
+      if (force) {
+        this.setStreamingState(false);
+        return true;
+      }
+      this.toast(`Could not stop the turn: ${e.message}`, 'error');
+      return false;
+    }
+  }
+
+  async answerApproval(approvalId, allow) {
+    const card = document.getElementById(`approval-${approvalId}`);
+    if (!card || card.dataset.busy === '1') return;
+
+    card.dataset.busy = '1';
+    card.setAttribute('aria-busy', 'true');
+    const buttons = card.querySelectorAll('.approval-buttons button');
+    buttons.forEach(btn => { btn.disabled = true; });
+    const titleEl = card.querySelector('.approval-title-wrap span');
+    if (titleEl) titleEl.textContent = allow ? 'Approving…' : 'Denying…';
+
+    try {
+      await this.api(`/api/approvals/${encodeURIComponent(approvalId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ allow })
+      });
+
+      card.classList.add('is-resolved');
+      card.setAttribute('aria-busy', 'false');
+      const wrap = card.querySelector('.approval-buttons');
+      if (wrap) {
+        wrap.innerHTML = '';
+        const result = document.createElement('span');
+        result.className = `approval-result ${allow ? 'is-ok' : 'is-denied'}`;
+        result.textContent = allow ? 'Action approved once.' : 'Action denied.';
+        wrap.appendChild(result);
+      }
+      if (titleEl) titleEl.textContent = allow ? 'Approved' : 'Denied';
+      this.toast(allow ? 'Action approved once.' : 'Action denied.', allow ? 'success' : 'info', 2600);
+    } catch (e) {
+      card.dataset.busy = '';
+      card.setAttribute('aria-busy', 'false');
+      buttons.forEach(btn => { btn.disabled = false; });
+      if (titleEl) titleEl.textContent = 'Approval required';
+      const warning = document.createElement('div');
+      warning.className = 'approval-error';
+      warning.setAttribute('role', 'alert');
+      warning.textContent = `Could not submit approval: ${e.message}`;
+      card.appendChild(warning);
+      this.toast(`Approval failed: ${e.message}`, 'error');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // WebSockets (Fleet Events & Chat Streaming)
+  // -------------------------------------------------------------------------
+
+  setConnectionState(status) {
+    const text = document.getElementById('statusKernelText');
+    const dot = document.getElementById('statusKernelDot');
+    if (!text || !dot) return;
+    const states = {
+      online: ['Connected', 'dot-online'],
+      connecting: ['Connecting…', 'dot-idle'],
+      reconnecting: ['Reconnecting…', 'dot-blocked'],
+      offline: ['Disconnected', 'dot-blocked'],
+    };
+    const [label, dotClass] = states[status] || states.connecting;
+    text.textContent = label;
+    text.className = `status-text is-${status}`;
+    dot.className = `status-indicator-dot ${dotClass}`;
+  }
+
+  connectWebSocket() {
+    this.connectEventsWS();
+  }
+
+  connectEventsWS() {
+    if (this._eventsRetryTimer) {
+      clearTimeout(this._eventsRetryTimer);
+      this._eventsRetryTimer = null;
+    }
+
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${proto}//${window.location.host}/ws/events`;
+
+    try {
+      const ws = new WebSocket(wsUrl);
+      this.wsEvents = ws;
+
+      ws.onopen = () => {
+        if (this.wsEvents !== ws) return;
+        this.state.eventsRetry = 0;
+        this.setConnectionState('online');
+        this.fetchFleet({ silent: true });
+        this.fetchAgents({ silent: true });
+        this.fetchTelemetry();
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          this.handleGlobalEvent(data);
+        } catch (e) {
+          // Ignore non-JSON frames.
+        }
+      };
+
+      ws.onerror = () => {
+        try { ws.close(); } catch (_) { /* ignore */ }
+      };
+
+      ws.onclose = () => {
+        if (this.wsEvents === ws) this.wsEvents = null;
+        const attempt = this.state.eventsRetry++;
+        this.setConnectionState(attempt >= 3 ? 'offline' : 'reconnecting');
+        const delay = Math.min(30000, 1000 * Math.pow(2, Math.min(attempt, 5))) + Math.floor(Math.random() * 250);
+        this._eventsRetryTimer = setTimeout(() => this.connectEventsWS(), delay);
+      };
+    } catch (e) {
+      console.warn('WebSocket connection error:', e);
+      this.setConnectionState('offline');
+      this._eventsRetryTimer = setTimeout(() => this.connectEventsWS(), 3000);
+    }
+  }
+
+  handleGlobalEvent(data) {
+    if (!data) return;
+    const type = data.type;
+
+    if (type === 'connected') {
+      this.setConnectionState('online');
+      if (data.telemetry) this.updateTelemetryUI(data.telemetry);
+      return;
+    }
+
+    if (type === 'telemetry') {
+      this.updateTelemetryUI(data.data || data);
+      return;
+    }
+
+    if (type === 'job_status') {
+      this.scheduleFleetRefresh();
+      const jobId = data.job_id || data.data?.job_id || data.data?.id;
+      if (jobId && jobId === this.state.selectedJobId) {
+        this.inspectJob(jobId, { silent: true });
+      }
+      return;
+    }
+
+    if (type === 'log_chunk') {
+      const payload = data.data || data;
+      const jobId = data.job_id || payload.job_id || payload.id;
+      if (jobId && jobId === this.state.selectedJobId) {
+        this.appendLogChunk(payload.chunk || '');
+      }
+      return;
+    }
+
+    if (type === 'agent_status') {
+      const payload = data.data || data;
+      const agent = payload.agent;
+      if (agent && agent.id) {
+        const agents = this.state.agents.slice();
+        const index = agents.findIndex(a => a.id === agent.id);
+        if (index >= 0) agents[index] = agent;
+        else agents.push(agent);
+        this.state.agents = agents;
+        if (payload.rollup) this.state.agentRollup = payload.rollup;
+        this.renderAgentCards(agents);
+        this.renderAgentRollup();
+        if (this.state.selectedAgentId === agent.id) this.renderAgentDetailHeader(agent);
+      }
+      return;
+    }
+
+    if (type === 'agent_log') {
+      const payload = data.data || data;
+      const agentId = data.agent_id || payload.agent_id;
+      if (agentId && agentId === this.state.selectedAgentId) {
+        this.scheduleAgentScreenRefresh();
+      }
+      return;
+    }
+
+    if (type === 'brain_changed') {
+      const next = data.data || data;
+      if (next && next.provider) {
+        if (!Array.isArray(next.providers) && this.state.brain?.providers) {
+          next.providers = this.state.brain.providers;
+        }
+        if (!Array.isArray(next.models) && this.state.brain?.models) {
+          next.models = this.state.brain.models;
+        }
+        this.state.brain = next;
+        this.renderBrainPill();
+        if (document.getElementById('brainModal')?.open) {
+          this.renderBrainProviders();
+          this.renderBrainModels(document.getElementById('brainModelFilter')?.value || '');
+        }
+      }
+      return;
+    }
+
+    if (type === 'workspace_changed') {
+      this.fetchContext();
+    }
+  }
+
+  scheduleFleetRefresh() {
+    if (this._fleetRefreshTimer) clearTimeout(this._fleetRefreshTimer);
+    this._fleetRefreshTimer = setTimeout(() => {
+      this._fleetRefreshTimer = null;
+      this.fetchFleet({ silent: this.state.jobs.length > 0 });
+    }, 400);
+  }
+
+  appendLogChunk(chunk) {
+    if (!chunk) return;
+    const view = document.getElementById('terminalView');
+    if (!view) return;
+    const atBottom = view.scrollHeight - view.scrollTop - view.clientHeight < 40;
+    view.textContent += chunk;
+    if (atBottom) view.scrollTop = view.scrollHeight;
+  }
+
+  connectChatWS(threadId, onOpen) {
+    if (!threadId) return;
+
+    if (this.wsChat && this.wsChat._threadId === threadId) {
+      if (this.wsChat.readyState === WebSocket.OPEN) {
+        onOpen?.();
+        return;
+      }
+      if (this.wsChat.readyState === WebSocket.CONNECTING) {
+        this.wsChat.addEventListener('open', () => onOpen?.(), { once: true });
+        return;
+      }
+    }
+
+    this.closeChatWS();
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${proto}//${window.location.host}/ws/chat/${encodeURIComponent(threadId)}`;
+
+    try {
+      const ws = new WebSocket(wsUrl);
+      ws._threadId = threadId;
+      ws._manualClose = false;
+      this.wsChat = ws;
+
+      ws.onopen = () => {
+        if (this.wsChat !== ws) return;
+        this.state.chatRetry = 0;
+        onOpen?.();
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          this.handleChatStreamEvent(data);
+        } catch (e) {
+          // Ignore non-JSON frames.
+        }
+      };
+
+      ws.onerror = () => {
+        try { ws.close(); } catch (_) { /* ignore */ }
+      };
+
+      ws.onclose = () => {
+        if (this.wsChat === ws) this.wsChat = null;
+        if (ws._manualClose) return;
+        if (this.state.activeThreadId !== threadId) return;
+
+        const wasStreaming = this.state.isStreaming && this.state.streamingThreadId === threadId;
+        if (wasStreaming) {
+          this.setStreamingState(false);
+          this.appendStreamNotice('Connection lost. The turn may still be running — reopen this conversation to see the result.');
+          this.toast('Chat connection lost. Reconnecting…', 'error', 5000);
+        }
+
+        const attempt = this.state.chatRetry++;
+        const delay = Math.min(30000, 1000 * Math.pow(2, Math.min(attempt, 5))) + Math.floor(Math.random() * 200);
+        clearTimeout(this._chatRetryTimer);
+        this._chatRetryTimer = setTimeout(() => {
+          if (this.state.activeThreadId === threadId) this.connectChatWS(threadId);
+        }, delay);
+      };
+    } catch (e) {
+      console.warn('Chat WS error:', e);
+    }
+  }
+
+  ensureChatWS(threadId) {
+    if (this.wsChat && this.wsChat._threadId === threadId && this.wsChat.readyState === WebSocket.OPEN) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      this.connectChatWS(threadId, finish);
+      setTimeout(finish, 900);
+    });
+  }
+
+  closeChatWS() {
+    clearTimeout(this._chatRetryTimer);
+    this._chatRetryTimer = null;
+    const ws = this.wsChat;
+    this.wsChat = null;
+    if (ws) {
+      ws._manualClose = true;
+      try { ws.close(); } catch (_) { /* ignore */ }
+    }
+  }
+
+  appendStreamNotice(text) {
+    const card = this.state.streamCard;
+    if (!card) {
+      this.toast(text, 'error');
+      return;
+    }
+    const content = card.querySelector('.msg-content');
+    if (!content) return;
+    const note = document.createElement('div');
+    note.className = 'msg-note is-error';
+    note.textContent = text;
+    content.appendChild(note);
+  }
+
+  ensureToolCard(card) {
+    let toolCard = card.querySelector('.tool-summary-card');
+    if (toolCard) return toolCard;
+
+    toolCard = document.createElement('div');
+    toolCard.className = 'tool-summary-card';
+    toolCard.innerHTML = `
+      <button class="tool-summary-toggle" type="button" aria-expanded="false">
+        <div class="tool-summary-left">
+          <svg class="icon-xs" aria-hidden="true"><use href="#icon-check"></use></svg>
+          <span class="tool-summary-actions">Working…</span>
+        </div>
+        <svg class="icon-xs tool-chevron" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
+      </button>
+      <div class="tool-details-list"></div>
+    `;
+    card.querySelector('.msg-content')?.appendChild(toolCard);
+    return toolCard;
+  }
+
+  updateToolSummary(toolCard) {
+    if (!toolCard) return;
+    const rows = Array.from(toolCard.querySelectorAll('.tool-item-row'));
+    const running = rows.filter(r => r.dataset.done !== '1').length;
+    const label = toolCard.querySelector('.tool-summary-actions');
+    if (label) {
+      if (rows.length === 0) {
+        label.textContent = 'Working…';
+      } else if (running > 0) {
+        label.textContent = `${running} running · ${rows.length - running} done`;
+      } else {
+        label.textContent = `${rows.length} action${rows.length === 1 ? '' : 's'}`;
+      }
+    }
+    if (running === 0 && rows.length > 0) {
+      toolCard.classList.remove('open');
+      toolCard.querySelector('.tool-summary-toggle')?.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  handleChatStreamEvent(data) {
+    const ev = data.event ?? data;
+    const threadId = data.thread_id;
+    if (threadId && threadId !== this.state.activeThreadId) return;
+    if (!ev || !ev.type) return;
+
+    const messagesList = document.getElementById('messagesList');
+    if (!messagesList) return;
+
+    let card = this.state.streamCard;
+    if (!card || !document.documentElement.contains(card)) {
+      const asstCards = messagesList.querySelectorAll('.message-card.assistant, .message-card .avatar-assistant');
+      card = asstCards.length ? asstCards[asstCards.length - 1].closest('.message-card') : null;
+    }
+    if (!card) return;
+
+    const content = card.querySelector('.msg-content');
+    const textEl = card.querySelector('.msg-text');
+    if (!textEl) return;
+
+    const clearPending = () => {
+      card.classList.remove('is-pending');
+      content?.classList.remove('is-pending');
+      card.querySelector('.msg-thinking')?.remove();
+    };
+
+    switch (ev.type) {
+      case 'token': {
+        clearPending();
+        textEl.classList.add('is-streaming');
+        this._streamBuffer = `${this._streamBuffer || ''}${ev.text || ''}`;
+        card.dataset.rawContent = this._streamBuffer;
+        if (!this._streamFlushTimer) {
+          this._streamFlushTimer = setTimeout(() => {
+            this._streamFlushTimer = null;
+            if (textEl && this._streamBuffer) {
+              textEl.innerHTML = this.formatMarkdown(this._streamBuffer);
+              this.scheduleTokenCount();
+              this.scrollToBottom();
+            }
+          }, 45);
+        }
+        break;
+      }
+
+      case 'thinking': {
+        let thinking = card.querySelector('.msg-thinking');
+        if (!thinking) {
+          thinking = document.createElement('div');
+          thinking.className = 'msg-thinking';
+          content?.insertBefore(thinking, content.firstChild);
+        }
+        thinking.textContent = ev.text || 'Thinking…';
+        this.updateTurnActivity({ label: 'Thinking', tool: ev.text || '' });
+        this.scrollToBottom();
+        break;
+      }
+
+      case 'reply': {
+        clearPending();
+        if (this._streamFlushTimer) {
+          clearTimeout(this._streamFlushTimer);
+          this._streamFlushTimer = null;
+        }
+        this._streamBuffer = ev.text || '';
+        card.dataset.rawContent = this._streamBuffer;
+        textEl.classList.remove('is-streaming');
+        textEl.innerHTML = this.formatMarkdown(this._streamBuffer);
+        this.scheduleTokenCount();
+        this.updateTurnActivity({ label: 'Writing', tool: '' });
+        this.scrollToBottom();
+        break;
+      }
+
+      case 'tool_start': {
+        const toolCard = this.ensureToolCard(card);
+        const list = toolCard.querySelector('.tool-details-list');
+        if (list) {
+          const row = document.createElement('div');
+          row.className = 'tool-item-row';
+          row.dataset.toolId = String(ev.id ?? '');
+          row.dataset.toolName = String(ev.name ?? '');
+          row.dataset.done = '0';
+          row.dataset.startedAt = String(Date.now());
+          row.innerHTML = `
+            <span class="tool-badge-ok" aria-hidden="true"></span>
+            <span class="tool-row-main">
+              <span class="tool-row-name">${this.escapeHtml(ev.name || 'tool')}</span>
+              <span class="tool-row-brief">${this.escapeHtml(ev.brief || '')}</span>
+            </span>
+            <span class="tool-row-meta"><span class="tool-duration">…</span></span>
+          `;
+          list.appendChild(row);
+        }
+        this.updateToolSummary(toolCard);
+        this.updateTurnActivity({
+          label: 'Running tool',
+          tool: `${ev.name || 'tool'}${ev.brief ? ` · ${ev.brief}` : ''}`,
+        });
+        this.scrollToBottom();
+        break;
+      }
+
+      case 'tool_done': {
+        const toolCard = card.querySelector('.tool-summary-card');
+        if (!toolCard) break;
+        const rows = Array.from(toolCard.querySelectorAll('.tool-item-row'));
+        const row = rows.find(r => r.dataset.toolId === String(ev.id));
+        const fallback = rows.find(r => r.dataset.done !== '1');
+        const target = row || fallback;
+        if (target) {
+          target.dataset.done = '1';
+          target.dataset.ok = ev.ok ? 'true' : 'false';
+          const badge = target.querySelector('.tool-badge-ok');
+          if (badge) badge.textContent = ev.ok ? '✓' : '✗';
+          const started = Number(target.dataset.startedAt || 0);
+          const duration = target.querySelector('.tool-duration');
+          if (duration) {
+            duration.textContent = started
+              ? `${Math.max(1, Math.round((Date.now() - started) / 1000))}s`
+              : 'done';
+          }
+        }
+        this.updateToolSummary(toolCard);
+        this.updateTurnActivity({ label: 'ALFRED is working', tool: '' });
+        break;
+      }
+
+      case 'approval_request': {
+        if (document.getElementById(`approval-${ev.id}`)) break;
+        content?.appendChild(this.buildApprovalCard({ id: ev.id, prompt: ev.prompt, status: 'pending' }));
+        this.updateTurnActivity({ label: 'Waiting for approval', tool: '' });
+        this.toast('Approval required before ALFRED can continue.', 'warn', 6000);
+        this.scrollToBottom();
+        break;
+      }
+
+      case 'notice': {
+        const note = document.createElement('div');
+        note.className = 'msg-note';
+        note.textContent = ev.text || '';
+        content?.appendChild(note);
+        break;
+      }
+
+      case 'warn': {
+        clearPending();
+        const note = document.createElement('div');
+        note.className = 'msg-note is-error';
+        note.setAttribute('role', 'alert');
+        note.textContent = ev.text || 'The turn failed.';
+        content?.appendChild(note);
+        this.toast(ev.text || 'The turn failed.', 'error');
+        break;
+      }
+
+      case 'done': {
+        if (this._streamFlushTimer) {
+          clearTimeout(this._streamFlushTimer);
+          this._streamFlushTimer = null;
+        }
+        if (this._streamBuffer && !textEl.innerHTML) {
+          textEl.innerHTML = this.formatMarkdown(this._streamBuffer);
+        }
+        this._streamBuffer = '';
+    this._manualStop = false;
+        this.setStreamingState(false);
+        textEl.classList.remove('is-streaming');
+        clearPending();
+        this.scheduleTokenCount();
+        this.scrollToBottom();
+        setTimeout(() => this.loadSessionsForHarness(this.state.activeHarness), 500);
+        setTimeout(() => this.fetchDiff({ force: false }), 250);
+        const shouldDequeue = !this._manualStop;
+        this._manualStop = false;
+        if (shouldDequeue && Array.isArray(this.state.queuedPrompts) && this.state.queuedPrompts.length > 0) {
+          const next = this.state.queuedPrompts.shift();
+          this.renderComposerQueue();
+          if (next) {
+            this.state.attachments = Array.isArray(next.attachments) ? next.attachments : [];
+            setTimeout(() => this.sendMessage({ overrideText: next.text }), 80);
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Right Drawer (Fleet, Screen, Diff)
+  // -------------------------------------------------------------------------
+
+  toggleDrawer() {
+    const drawer = document.getElementById('drawerPanel');
+    if (!drawer) return;
+    this.setDrawerOpen(!drawer.classList.contains('open'));
+  }
+
+  setDrawerOpen(isOpen) {
+    const drawer = document.getElementById('drawerPanel');
+    const backdrop = document.getElementById('drawerBackdrop');
+    const toggle = document.getElementById('btnToggleDrawer');
+    if (!drawer) return;
+
+    const docked = this.isDockMode();
+
+    if (isOpen) {
+      this._drawerReturnFocus = document.activeElement;
+      if (!docked) this.closeSidebar();
+    }
+
+    drawer.classList.toggle('open', isOpen);
+    drawer.inert = !isOpen;
+    drawer.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+    document.getElementById('appShell')?.classList.toggle('drawer-open', isOpen && docked);
+    backdrop?.classList.toggle('open', isOpen && !docked);
+    toggle?.classList.toggle('active', isOpen);
+    toggle?.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    this.syncDrawerMode();
+
+    if (isOpen) {
+      this.startFleetPolling();
+      this.fetchFleet({ silent: this.state.jobs.length > 0 });
+      this.fetchAgents({ silent: this.state.agents.length > 0 });
+      if (this.state.activeDrawerTab === 'diff') this.fetchDiff();
+      if (!docked) {
+        setTimeout(() => {
+          const tab = document.getElementById(`tab${this.state.activeDrawerTab.charAt(0).toUpperCase()}${this.state.activeDrawerTab.slice(1)}`);
+          tab?.focus({ preventScroll: true });
+        }, 80);
+      }
+    } else {
+      this.stopFleetPolling();
+      this.stopScreenCaptureLoop();
+      const returnFocus = this._drawerReturnFocus;
+      this._drawerReturnFocus = null;
+      if (!docked) {
+        if (returnFocus && document.documentElement.contains(returnFocus) && typeof returnFocus.focus === 'function') {
+          returnFocus.focus({ preventScroll: true });
+        } else {
+          toggle?.focus({ preventScroll: true });
+        }
+      }
+    }
+  }
+
+  closeDrawer() {
+    this.setDrawerOpen(false);
+  }
+
+  isMobileSidebar() {
+    return window.matchMedia('(max-width: 640px)').matches;
+  }
+
+  toggleSidebar() {
+    const shell = document.getElementById('appShell');
+    if (!shell) return;
+
+    if (this.isMobileSidebar()) {
+      const isOpen = shell.classList.toggle('sidebar-open');
+      document.getElementById('sidebarBackdrop')?.classList.toggle('open', isOpen);
+      this.updateSidebarA11y();
+      if (isOpen) {
+        setTimeout(() => document.getElementById('btnCloseSidebar')?.focus({ preventScroll: true }), 40);
+      }
+      return;
+    }
+
+    shell.classList.toggle('sidebar-hidden');
+    this.updateSidebarA11y();
+  }
+
+  closeSidebar({ restoreFocus = false } = {}) {
+    if (!this.isMobileSidebar()) return;
+    const shell = document.getElementById('appShell');
+    if (!shell) return;
+    const wasOpen = shell.classList.contains('sidebar-open');
+    shell.classList.remove('sidebar-open');
+    document.getElementById('sidebarBackdrop')?.classList.remove('open');
+    this.updateSidebarA11y();
+    if (wasOpen && restoreFocus) {
+      document.getElementById('btnToggleSidebar')?.focus({ preventScroll: true });
+    }
+  }
+
+  applyResponsiveSidebar() {
+    const shell = document.getElementById('appShell');
+    if (!shell) return;
+    if (!this.isMobileSidebar()) {
+      shell.classList.remove('sidebar-open');
+      document.getElementById('sidebarBackdrop')?.classList.remove('open');
+    }
+    this.updateSidebarA11y();
+  }
+
+  updateSidebarA11y() {
+    const shell = document.getElementById('appShell');
+    const toggle = document.getElementById('btnToggleSidebar');
+    if (!shell || !toggle) return;
+    const expanded = this.isMobileSidebar()
+      ? shell.classList.contains('sidebar-open')
+      : !shell.classList.contains('sidebar-hidden');
+    toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+  }
+
+  toggleHarnessMenu() {
+    const menu = document.getElementById('harnessMenu');
+    const btn = document.getElementById('btnHarnessMenu');
+    if (!menu) return;
+    const isOpen = menu.classList.toggle('open');
+    btn?.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  }
+
+  closeHarnessMenu() {
+    document.getElementById('harnessMenu')?.classList.remove('open');
+    document.getElementById('btnHarnessMenu')?.setAttribute('aria-expanded', 'false');
+  }
+
+  switchDrawerTab(tabName) {
+    const allowed = ['fleet', 'screen', 'diff'];
+    if (!allowed.includes(tabName)) return;
+
+    if (this.state.activeDrawerTab === 'screen' && tabName !== 'screen') {
+      this.stopScreenCaptureLoop();
+    }
+    this.state.activeDrawerTab = tabName;
+
+    document.querySelectorAll('.drawer-tab').forEach(t => {
+      const active = t.dataset.tab === tabName;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+      t.tabIndex = active ? 0 : -1;
+    });
+
+    document.querySelectorAll('.tab-pane').forEach(p => {
+      p.classList.remove('active');
+    });
+
+    const targetPane = document.getElementById(`pane${tabName.charAt(0).toUpperCase()}${tabName.slice(1)}`);
+    if (targetPane) targetPane.classList.add('active');
+
+    if (tabName === 'screen') {
+      this.updateCaptureUI();
+    } else if (tabName === 'fleet') {
+      this.fetchFleet({ silent: this.state.jobs.length > 0 });
+      this.fetchAgents({ silent: this.state.agents.length > 0 });
+    } else if (tabName === 'diff') {
+      this.fetchDiff();
+    }
+
+    if (this.state.settings && this.state.settings.dockTab !== tabName) {
+      this.state.settings.dockTab = tabName;
+      this.saveSettings();
+    }
+  }
+
+  handleDrawerTabKeydown(e) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    const tabs = Array.from(document.querySelectorAll('.drawer-tab'));
+    const current = tabs.indexOf(document.activeElement);
+    if (current === -1) return;
+    e.preventDefault();
+    let next = current;
+    if (e.key === 'ArrowRight') next = (current + 1) % tabs.length;
+    if (e.key === 'ArrowLeft') next = (current - 1 + tabs.length) % tabs.length;
+    if (e.key === 'Home') next = 0;
+    if (e.key === 'End') next = tabs.length - 1;
+    tabs[next]?.focus();
+    this.switchDrawerTab(tabs[next]?.dataset.tab);
+  }
+
+  startFleetPolling() {
+    this.stopFleetPolling();
+    this.state.fleetTimer = setInterval(() => {
+      this.fetchFleet({ silent: true });
+      this.fetchAgents({ silent: true });
+      if (this.state.selectedAgentId) this.refreshAgentDetail({ silent: true });
+    }, 5000);
+  }
+
+  stopFleetPolling() {
+    if (this.state.fleetTimer) {
+      clearInterval(this.state.fleetTimer);
+      this.state.fleetTimer = null;
+    }
+  }
+
+  async fetchFleet({ silent = false } = {}) {
+    const listEl = document.getElementById('fleetCardsList');
+    const badge = document.getElementById('drawerFleetBadge');
+    const requestId = ++this.state.fleetRequestId;
+
+    if (listEl) listEl.setAttribute('aria-busy', 'true');
+    if (!silent) {
+      if (badge) badge.textContent = '…';
+      if (listEl && this.state.jobs.length === 0) this.renderFleetSkeleton();
+    }
+
+    try {
+      const res = await this.api('/api/fleet');
+      if (requestId !== this.state.fleetRequestId) return;
+      const jobs = await res.json();
+      this.state.jobs = Array.isArray(jobs) ? jobs : [];
+      this.renderFleetJobs(this.state.jobs);
+    } catch (e) {
+      if (requestId !== this.state.fleetRequestId) return;
+      console.warn('Failed to fetch fleet:', e);
+      if (badge) badge.textContent = '!';
+      if (listEl) {
+        listEl.innerHTML = '';
+        const box = document.createElement('div');
+        box.className = 'inline-error';
+        box.setAttribute('role', 'alert');
+        const text = document.createElement('div');
+        text.textContent = `Could not load the fleet. ${e.message}`;
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn-text-subtle';
+        retry.textContent = 'Retry';
+        retry.addEventListener('click', () => this.fetchFleet());
+        box.appendChild(text);
+        box.appendChild(retry);
+        listEl.appendChild(box);
+      }
+    } finally {
+      if (requestId === this.state.fleetRequestId && listEl) {
+        listEl.setAttribute('aria-busy', 'false');
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Persistent agent panes (herdr-style PTY runtime)
+  // -------------------------------------------------------------------------
+
+  async fetchAgents({ silent = false } = {}) {
+    const listEl = document.getElementById('agentCardsList');
+    const requestId = ++this.state.agentRequestId;
+    if (listEl && !silent) listEl.setAttribute('aria-busy', 'true');
+
+    try {
+      const res = await this.api('/api/agents');
+      if (requestId !== this.state.agentRequestId) return;
+      const payload = await res.json();
+      const agents = Array.isArray(payload) ? payload : (payload.agents || []);
+      this.state.agents = agents;
+      if (payload.rollup) this.state.agentRollup = payload.rollup;
+      this.renderAgentCards(agents);
+      this.renderAgentRollup();
+
+      const selected = this.state.selectedAgentId
+        ? agents.find(a => a.id === this.state.selectedAgentId)
+        : null;
+      if (selected) this.renderAgentDetailHeader(selected);
+      else if (this.state.selectedAgentId) this.closeAgentDetail();
+    } catch (e) {
+      if (requestId !== this.state.agentRequestId) return;
+      console.warn('Failed to fetch agent panes:', e);
+      if (listEl) {
+        listEl.innerHTML = '';
+        const box = document.createElement('div');
+        box.className = 'inline-error';
+        box.setAttribute('role', 'alert');
+        const text = document.createElement('div');
+        text.textContent = `Could not load agent panes. ${e.message}`;
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn-text-subtle';
+        retry.textContent = 'Retry';
+        retry.addEventListener('click', () => this.fetchAgents());
+        box.appendChild(text);
+        box.appendChild(retry);
+        listEl.appendChild(box);
+      }
+    } finally {
+      if (requestId === this.state.agentRequestId && listEl) {
+        listEl.setAttribute('aria-busy', 'false');
+      }
+      this.updateFleetBadge();
+    }
+  }
+
+  agentRank(agent) {
+    const order = { blocked: 0, done: 1, working: 2, starting: 3, unknown: 4, idle: 5, exited: 6 };
+    return order[agent?.status] ?? 7;
+  }
+
+  agentStatusLabel(status) {
+    return ({
+      blocked: 'BLOCKED',
+      done: 'DONE',
+      working: 'WORKING',
+      starting: 'STARTING',
+      idle: 'IDLE',
+      exited: 'EXITED',
+      unknown: 'UNKNOWN',
+    })[status] || String(status || 'UNKNOWN').toUpperCase();
+  }
+
+  renderAgentRollup() {
+    const el = document.getElementById('agentRollup');
+    if (!el) return;
+    const roll = this.state.agentRollup;
+    if (!roll) {
+      el.innerHTML = '<span class="agent-rollup-text">Agent runtime starting…</span>';
+      return;
+    }
+    const parts = [];
+    if (roll.live) parts.push(`${roll.live} live`);
+    if (roll.working) parts.push(`${roll.working} working`);
+    if (roll.blocked) parts.push(`${roll.blocked} blocked`);
+    if (roll.done) parts.push(`${roll.done} done`);
+    if (!parts.length) parts.push('standby');
+    const headline = roll.headline || '';
+    const tone = roll.blocked ? 'is-alert' : (roll.done ? 'is-done' : '');
+    el.innerHTML = `<span class="agent-rollup-text">${this.escapeHtml(parts.join(' · '))}</span>`
+      + (headline
+        ? `<span class="agent-rollup-headline ${tone}">${this.escapeHtml(String(headline).toUpperCase())}</span>`
+        : '');
+  }
+
+  renderAgentCards(agents) {
+    const listEl = document.getElementById('agentCardsList');
+    if (!listEl) return;
+    const list = Array.isArray(agents) ? agents.slice() : [];
+    list.sort((a, b) => this.agentRank(a) - this.agentRank(b)
+      || String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+
+    listEl.innerHTML = '';
+    if (list.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-diff-msg';
+      empty.textContent = 'No persistent agents. Start one above — panes keep running when this page closes.';
+      listEl.appendChild(empty);
+      this.updateFleetBadge();
+      return;
+    }
+
+    list.forEach(agent => {
+      const status = String(agent.status || 'unknown');
+      const selected = agent.id === this.state.selectedAgentId;
+      const attention = status === 'blocked' || status === 'done';
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `agent-card state-${status}${attention ? ' is-attention' : ''}${selected ? ' is-selected' : ''}`;
+      card.dataset.agentId = agent.id;
+      card.setAttribute('aria-pressed', selected ? 'true' : 'false');
+
+      const last = agent.last_line
+        || (status === 'exited' ? 'process exited' : 'waiting for output…');
+      const pid = agent.pid ? `PID ${agent.pid}` : 'no pid';
+
+      card.innerHTML = `
+        <div class="agent-card-head">
+          <span class="agent-card-name">${this.escapeHtml(agent.name || agent.id)}</span>
+          <span class="agent-chip state-${status}">${this.escapeHtml(this.agentStatusLabel(status))}</span>
+        </div>
+        <div class="agent-card-last">${this.escapeHtml(last)}</div>
+        <div class="agent-card-meta">
+          <span>${this.escapeHtml(agent.kind || 'agent')} · ${this.escapeHtml(agent.id || '')}</span>
+          <span>${agent.live ? 'live' : 'stopped'} · ${this.escapeHtml(pid)}</span>
+        </div>
+      `;
+      card.setAttribute('aria-label', `${agent.name || agent.id}, ${this.agentStatusLabel(status)}. ${last}`);
+      listEl.appendChild(card);
+    });
+
+    this.updateFleetBadge();
+    this.updateHeroFleet();
+    this.updateStatusline();
+  }
+
+  updateFleetBadge() {
+    const badge = document.getElementById('drawerFleetBadge');
+    if (!badge) return;
+    const agents = this.state.agents || [];
+    const jobs = this.state.jobs || [];
+    const liveAgents = agents.filter(a => !['exited', 'stopped'].includes(String(a.status || '').toLowerCase()));
+    const activeJobs = jobs.filter(j => ['running', 'blocked', 'starting', 'queued'].includes(String(j.status || '').toLowerCase()));
+    const attention = liveAgents.filter(a => a.status === 'blocked' || a.status === 'done').length
+      + activeJobs.filter(j => String(j.status).toLowerCase() === 'blocked').length;
+    const total = liveAgents.length + activeJobs.length;
+
+    badge.textContent = attention > 0 ? String(attention) : (total > 0 ? String(total) : '');
+    badge.classList.toggle('is-alert', attention > 0);
+    badge.title = attention > 0
+      ? `${attention} agent${attention === 1 ? '' : 's'} need attention`
+      : (total > 0 ? `${total} active fleet item${total === 1 ? '' : 's'}` : 'Fleet is quiet');
+  }
+
+  renderAgentDetailHeader(agent) {
+    if (!agent) return;
+    const status = String(agent.status || 'unknown');
+    const title = document.getElementById('agentDetailTitle');
+    const chip = document.getElementById('agentDetailState');
+    const dot = document.getElementById('agentDetailDot');
+    if (title) title.textContent = `${agent.name || agent.id} · ${agent.kind || 'agent'}`;
+    if (chip) {
+      chip.textContent = this.agentStatusLabel(status);
+      chip.className = `agent-chip state-${status}`;
+    }
+    if (dot) {
+      const dotClass = status === 'working' ? 'dot-online'
+        : (status === 'blocked' || status === 'done') ? 'dot-blocked' : 'dot-idle';
+      dot.className = `status-indicator-dot ${dotClass}`;
+    }
+    const seen = document.getElementById('btnAgentSeen');
+    if (seen) seen.hidden = status !== 'done';
+    const stop = document.getElementById('btnAgentStop');
+    if (stop) stop.hidden = !agent.live;
+    const resume = document.getElementById('btnAgentResume');
+    if (resume) resume.hidden = !!agent.live;
+  }
+
+  selectAgent(agentId) {
+    if (!agentId) return;
+    this.state.selectedAgentId = agentId;
+    const section = document.getElementById('agentDetailSection');
+    if (section) section.hidden = false;
+    const agent = this.state.agents.find(a => a.id === agentId);
+    if (agent) this.renderAgentDetailHeader(agent);
+    const view = document.getElementById('agentScreenView');
+    if (view) view.textContent = 'Loading pane screen…';
+    this.renderAgentCards(this.state.agents);
+    this.setupAgentResizeObserver();
+    this.refreshAgentDetail();
+    setTimeout(() => document.getElementById('agentPromptInput')?.focus({ preventScroll: true }), 60);
+  }
+
+  closeAgentDetail() {
+    this.state.selectedAgentId = null;
+    this.toggleAgentDirectMode(false);
+    const section = document.getElementById('agentDetailSection');
+    if (section) section.hidden = true;
+    const view = document.getElementById('agentScreenView');
+    if (view) view.textContent = '';
+    this.renderAgentCards(this.state.agents);
+  }
+
+  scheduleAgentScreenRefresh() {
+    if (this._agentScreenTimer) return;
+    this._agentScreenTimer = setTimeout(() => {
+      this._agentScreenTimer = null;
+      this.refreshAgentDetail({ silent: true });
+    }, 180);
+  }
+
+  async refreshAgentDetail({ silent = false } = {}) {
+    const agentId = this.state.selectedAgentId;
+    if (!agentId) return;
+    const view = document.getElementById('agentScreenView');
+    try {
+      const res = await this.api(`/api/agents/${encodeURIComponent(agentId)}/read`);
+      const payload = await res.json();
+      if (this.state.selectedAgentId !== agentId) return;
+      const ansi = (payload.ansi_text || payload.text || '').replace(/\s+$/, '');
+      const atBottom = !view || !silent
+        || view.scrollHeight - view.scrollTop - view.clientHeight < 60;
+      if (view) {
+        view.innerHTML = ansi ? this.parseAnsiToHtml(ansi) : '(pane is empty)';
+        if (atBottom) view.scrollTop = view.scrollHeight;
+      }
+      if (payload.agent) this.renderAgentDetailHeader(payload.agent);
+    } catch (e) {
+      if (this.state.selectedAgentId !== agentId) return;
+      if (view && !silent) view.textContent = `Could not read pane: ${e.message}`;
+    }
+  }
+
+  async spawnAgent(event) {
+    event.preventDefault();
+    const kindEl = document.getElementById('agentKindSelect');
+    const nameEl = document.getElementById('agentNameInput');
+    const cwdEl = document.getElementById('agentCwdInput');
+    const btn = document.getElementById('btnSpawnAgent');
+    if (!kindEl) return;
+
+    const kind = kindEl.value;
+    const name = (nameEl?.value || '').trim();
+    const cwd = (cwdEl?.value || '').trim();
+    const oldLabel = btn?.textContent || 'Start';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Starting…';
+    }
+
+    try {
+      const res = await this.api('/api/agents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, name: name || null, cwd: cwd || null }),
+      });
+      const payload = await res.json();
+      if (nameEl) nameEl.value = '';
+      const paneId = payload.pane_id || payload.agent?.id;
+      this.toast(`Started ${kind}${paneId ? ` as ${paneId}` : ''}.`, 'success');
+      await this.fetchAgents();
+      if (paneId) this.selectAgent(paneId);
+    } catch (e) {
+      console.warn('Failed to spawn agent:', e);
+      this.toast(`Could not start ${kind}: ${e.message}`, 'error', 7000);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = oldLabel;
+      }
+    }
+  }
+
+  async sendAgentPrompt() {
+    const agentId = this.state.selectedAgentId;
+    if (!agentId) return;
+    const input = document.getElementById('agentPromptInput');
+    const btn = document.getElementById('btnAgentPrompt');
+    const text = (input?.value || '').trim();
+    if (!text) return;
+
+    if (btn) btn.disabled = true;
+    try {
+      await this.api(`/api/agents/${encodeURIComponent(agentId)}/prompt`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: text }),
+      });
+      if (input) input.value = '';
+      this.scheduleAgentScreenRefresh();
+      this.fetchAgents({ silent: true });
+    } catch (e) {
+      console.warn('Failed to prompt agent:', e);
+      this.toast(`Prompt not sent: ${e.message}`, 'error', 6500);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async sendAgentKey(key) {
+    const agentId = this.state.selectedAgentId;
+    if (!agentId || !key) return;
+    try {
+      await this.api(`/api/agents/${encodeURIComponent(agentId)}/keys`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keys: [key] }),
+      });
+      this.scheduleAgentScreenRefresh();
+      this.fetchAgents({ silent: true });
+    } catch (e) {
+      console.warn('Failed to send key:', e);
+      this.toast(`Key not sent: ${e.message}`, 'error', 6000);
+    }
+  }
+
+  async agentAction(action) {
+    const agentId = this.state.selectedAgentId;
+    if (!agentId || !action) return;
+
+    if (action === 'stop') {
+      const confirmed = await this.confirmAction({
+        title: 'Stop agent pane',
+        message: `Terminate ${agentId} and the process tree inside it? History is kept and the pane can be resumed later.`,
+        label: 'Stop agent',
+        danger: true,
+      });
+      if (!confirmed) return;
+    }
+
+    try {
+      const res = await this.api(`/api/agents/${encodeURIComponent(agentId)}/${action}`, { method: 'POST' });
+      const payload = await res.json().catch(() => ({}));
+      if (action === 'resume') {
+        const newId = payload.pane_id || payload.agent?.id;
+        this.toast(`Resumed ${agentId}${newId ? ` as ${newId}` : ''}.`, 'success');
+        if (newId) this.state.selectedAgentId = newId;
+      } else if (action === 'seen') {
+        this.toast('Completion acknowledged.', 'info', 2200);
+      } else if (action === 'stop') {
+        this.toast(`Stopped ${agentId}.`, 'success');
+      }
+      await this.fetchAgents();
+      this.refreshAgentDetail({ silent: true });
+    } catch (e) {
+      console.warn(`Agent action ${action} failed:`, e);
+      this.toast(`Agent ${action} failed: ${e.message}`, 'error', 6500);
+    }
+  }
+
+  renderFleetJobs(jobs) {
+    const listEl = document.getElementById('fleetCardsList') || document.getElementById('fleetJobList');
+    if (!listEl) return;
+
+    const list = Array.isArray(jobs) ? jobs : [];
+    listEl.innerHTML = '';
+
+    if (list.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-diff-msg';
+      empty.textContent = 'No active supervised jobs.';
+      listEl.appendChild(empty);
+      this.updatePruneButton();
+      this.updateFleetBadge();
+      return;
+    }
+
+    list.forEach(job => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'fleet-job-card';
+      const isRunning = job.status === 'running';
+      const isBlocked = job.status === 'blocked';
+      const dotClass = isRunning ? 'dot-online' : (isBlocked ? 'dot-blocked' : 'dot-idle');
+      const status = String(job.status || 'unknown');
+      const jobId = String(job.id || '');
+
+      card.innerHTML = `
+        <div class="fleet-card-header">
+          <div class="fleet-card-title-group">
+            <span class="status-indicator-dot ${dotClass}"></span>
+            <span class="job-name">${this.escapeHtml(job.agent || 'Agent')}</span>
+          </div>
+          <span class="job-id">#${this.escapeHtml(jobId.slice(-6))}</span>
+        </div>
+        <div class="job-prompt">${this.escapeHtml(job.prompt || job.title || 'Task running')}</div>
+        <div class="job-meta-row">
+          <span>${job.pid ? `PID: ${job.pid}` : ''}</span>
+          <span class="job-status ${isRunning ? 'is-running' : (isBlocked ? 'is-blocked' : '')}">${status.toUpperCase()}</span>
+        </div>
+      `;
+      card.setAttribute('aria-label', `${job.agent || 'Agent'}, ${status}. Open logs for job ${jobId.slice(-6)}.`);
+      card.addEventListener('click', () => this.inspectJob(jobId));
+      listEl.appendChild(card);
+    });
+
+    this.updatePruneButton();
+    this.updateFleetBadge();
+    this.updateHeroFleet();
+    this.updateStatusline();
+  }
+
+  updatePruneButton() {
+    const btn = document.getElementById('btnPruneDrawer');
+    if (!btn) return;
+    const finished = this.state.jobs.filter(j => j.status !== 'running' && j.status !== 'blocked').length;
+    btn.disabled = finished === 0;
+    btn.title = finished > 0 ? `Remove ${finished} finished job${finished === 1 ? '' : 's'}` : 'No finished jobs to prune';
+  }
+
+  async inspectJob(jobId, { silent = false } = {}) {
+    if (!jobId) return;
+    this.state.selectedJobId = jobId;
+    const sec = document.getElementById('jobTerminalSection');
+    const title = document.getElementById('termJobTitle');
+    const view = document.getElementById('terminalView');
+    const stdinBar = document.getElementById('termStdinBar');
+
+    if (sec) sec.style.display = 'flex';
+    if (title) title.textContent = `Job Logs: ${jobId}`;
+    if (view && !silent) view.textContent = 'Loading logs…';
+
+    try {
+      const res = await this.api(`/api/fleet/${encodeURIComponent(jobId)}/logs`);
+      if (this.state.selectedJobId !== jobId) return;
+      const text = await res.text();
+      if (view) {
+        view.textContent = text || 'No logs recorded yet.';
+        view.scrollTop = view.scrollHeight;
+      }
+
+      const job = this.state.jobs.find(j => j.id === jobId);
+      if (stdinBar) {
+        stdinBar.style.display = (job && job.status === 'blocked') ? 'flex' : 'none';
+      }
+    } catch (e) {
+      if (this.state.selectedJobId !== jobId) return;
+      console.warn('Failed to load logs:', e);
+      if (view) view.textContent = `Could not load logs: ${e.message}`;
+    }
+  }
+
+  sendStdin() {
+    return this.sendStdinToSelectedJob();
+  }
+
+  parseAnsiToHtml(text) {
+    if (!text) return '';
+    const mapCode = (code) => {
+      switch (code) {
+        case 1: return 'ansi-bold';
+        case 2: return 'ansi-dim';
+        case 31: case 91: return 'ansi-red';
+        case 32: case 92: return 'ansi-green';
+        case 33: case 93: return 'ansi-yellow';
+        case 34: case 94: return 'ansi-blue';
+        case 35: case 95: return 'ansi-magenta';
+        case 36: case 96: return 'ansi-cyan';
+        case 37: return 'ansi-white';
+        case 97: return 'ansi-bright-white';
+        case 90: return 'ansi-bright-black';
+        default: return '';
+      }
+    };
+    const safe = this.escapeHtml(String(text));
+    let spanOpen = false;
+    const close = () => {
+      if (!spanOpen) return '';
+      spanOpen = false;
+      return '</span>';
+    };
+    let out = safe.replace(/\x1b\[([0-9;]*)m/g, (_, params) => {
+      const codes = (params ? params.split(';') : ['0']).map(n => parseInt(n, 10) || 0);
+      if (codes.includes(0) && codes.length === 1) return close();
+      const classes = codes.map(mapCode).filter(Boolean);
+      const prefix = close();
+      if (!classes.length) return prefix;
+      spanOpen = true;
+      return `${prefix}<span class="${classes.join(' ')}">`;
+    });
+    // Strip any leftover non-SGR escape sequences safely
+    out = out.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+    return spanOpen ? `${out}</span>` : out;
+  }
+
+  async sendStdinToSelectedJob() {
+    if (!this.state.selectedJobId) return;
+    const input = document.getElementById('termStdinInput');
+    if (!input) return;
+    const text = input.value;
+    if (!text) return;
+
+    try {
+      await this.api(`/api/fleet/${encodeURIComponent(this.state.selectedJobId)}/stdin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ input: text })
+      });
+      input.value = '';
+      setTimeout(() => {
+        if (this.state.selectedJobId) this.inspectJob(this.state.selectedJobId, { silent: true });
+      }, 500);
+    } catch (e) {
+      console.warn('Failed to send stdin:', e);
+      this.toast(`Could not send input: ${e.message}`, 'error');
+    }
+  }
+
+  async pruneFleet() {
+    const finished = this.state.jobs.filter(j => j.status !== 'running' && j.status !== 'blocked').length;
+    if (finished === 0) {
+      this.toast('There are no finished jobs to prune.', 'info');
+      return;
+    }
+
+    const confirmed = await this.confirmAction({
+      title: 'Prune finished jobs',
+      message: `Remove ${finished} finished job${finished === 1 ? '' : 's'} and their stored logs? Running and blocked jobs are left untouched.`,
+      label: 'Prune jobs',
+      danger: true,
+    });
+    if (!confirmed) return;
+
+    try {
+      await this.api('/api/fleet/prune', { method: 'POST' });
+      await this.fetchFleet();
+      this.toast(`Pruned ${finished} finished job${finished === 1 ? '' : 's'}.`, 'success');
+    } catch (e) {
+      console.warn('Failed to prune fleet:', e);
+      this.toast(`Prune failed: ${e.message}`, 'error');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Computer Use / Screen Frame Capture
+  // -------------------------------------------------------------------------
+
+  toggleScreenCapture() {
+    if (this.state.captureActive) {
+      this.stopScreenCaptureLoop();
+      this.toast('Screen capture stopped.', 'info', 2400);
+    } else {
+      this.startScreenCaptureLoop();
+    }
+  }
+
+  startScreenCaptureLoop() {
+    if (this.state.captureActive) return;
+    this.state.captureActive = true;
+    this.updateCaptureUI();
+
+    const loading = document.getElementById('screenLoading');
+    if (loading) {
+      loading.style.display = 'grid';
+      loading.textContent = 'Requesting first frame…';
+    }
+
+    this.fetchScreenWindows();
+    this.fetchScreenFrame();
+    this.state.screenPollInterval = setInterval(() => this.fetchScreenFrame(), 350);
+  }
+
+  stopScreenCaptureLoop() {
+    if (this.state.screenPollInterval) {
+      clearInterval(this.state.screenPollInterval);
+      this.state.screenPollInterval = null;
+    }
+    this.state.captureActive = false;
+    this._fetchingScreen = false;
+
+    if (this.state.captureObjectUrl) {
+      URL.revokeObjectURL(this.state.captureObjectUrl);
+      this.state.captureObjectUrl = null;
+    }
+    const img = document.getElementById('screenPreviewImg');
+    if (img) {
+      img.hidden = true;
+      img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    }
+    const loading = document.getElementById('screenLoading');
+    if (loading) {
+      loading.style.display = 'grid';
+      loading.textContent = 'Capture stopped.';
+    }
+    this.updateCaptureUI();
+  }
+
+  updateCaptureUI() {
+    const btn = document.getElementById('btnToggleCapture');
+    const stateEl = document.getElementById('screenCaptureState');
+    const isActive = this.state.captureActive;
+
+    if (btn) {
+      btn.textContent = isActive ? 'Stop capture' : 'Start capture';
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    }
+
+    if (stateEl) {
+      const dot = stateEl.querySelector('.status-indicator-dot');
+      const label = stateEl.querySelector('span:last-child');
+      if (dot) dot.className = `status-indicator-dot ${isActive ? 'dot-online' : 'dot-idle'}`;
+      if (label) {
+        if (isActive) {
+          const select = document.getElementById('screenWindowSelect');
+          const target = select?.value || 'entire desktop';
+          label.textContent = `Capturing ${target} — live preview every 1.5s.`;
+        } else {
+          label.textContent = 'Capture idle — start explicitly to preview this desktop.';
+        }
+      }
+    }
+  }
+
+  async fetchScreenWindows() {
+    try {
+      const res = await this.api('/api/computer/windows');
+      const list = await res.json();
+      const select = document.getElementById('screenWindowSelect');
+      if (select) {
+        const previous = select.value;
+        select.innerHTML = '<option value="">Entire desktop</option>';
+        (Array.isArray(list) ? list : []).forEach(w => {
+          const opt = document.createElement('option');
+          opt.value = w.title;
+          opt.textContent = `${w.title} (${w.process_name || 'app'})`;
+          select.appendChild(opt);
+        });
+        if (previous) select.value = previous;
+      }
+    } catch (e) {
+      // Computer use is optional on this host.
+    }
+  }
+
+  async fetchScreenFrame() {
+    if (!this.state.captureActive || this._fetchingScreen) return;
+    const img = document.getElementById('screenPreviewImg');
+    const loading = document.getElementById('screenLoading');
+    if (!img) return;
+
+    this._fetchingScreen = true;
+    const select = document.getElementById('screenWindowSelect');
+    const targetWin = select ? select.value : '';
+    const qs = new URLSearchParams({ format: 'png', scale: '0.65' });
+    if (targetWin) qs.set('hwnd', targetWin);
+    const url = `/api/computer/screenshot?${qs.toString()}`;
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4000);
+
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) throw new Error(`capture failed (${res.status})`);
+      const blob = await res.blob();
+      if (!this.state.captureActive) return;
+
+      if (this.state.captureObjectUrl) URL.revokeObjectURL(this.state.captureObjectUrl);
+      this.state.captureObjectUrl = URL.createObjectURL(blob);
+      img.src = this.state.captureObjectUrl;
+      img.hidden = false;
+      if (loading) loading.style.display = 'none';
+    } catch (e) {
+      if (this.state.captureActive && loading) {
+        loading.style.display = 'grid';
+        loading.textContent = e.name === 'AbortError' ? 'Capture timed out — retrying…' : 'Capture unavailable — retrying…';
+      }
+    } finally {
+      clearTimeout(timeout);
+      this._fetchingScreen = false;
+    }
+  }
+
+  async emergencyStop() {
+    const confirmed = await this.confirmAction({
+      title: 'Stop all supervised agents',
+      message: 'This stops every running or blocked agent immediately. Their logs are kept. This cannot be undone.',
+      label: 'Stop all agents',
+      danger: true,
+    });
+    if (!confirmed) return;
+
+    try {
+      await this.api('/api/computer/emergency-stop', { method: 'POST' });
+      this.setStreamingState(false);
+      await this.fetchFleet();
+      this.toast('All agents stopped. Logs were retained.', 'success', 5000);
+    } catch (e) {
+      console.warn('Failed to emergency stop:', e);
+      this.toast(`Stop failed: ${e.message}`, 'error', 6000);
+    }
+  }
+
+  async openActiveProjectInApp() {
+    await this.openProjectInHarness(this.state.activeHarness, this.state.context.project_path);
+  }
+
+  async openProjectInHarness(harness, projectPath) {
+    try {
+      await this.api(`/api/harnesses/${encodeURIComponent(harness)}/open`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project_path: projectPath })
+      });
+      this.toast(`Opening ${harness}…`, 'success', 2400);
+    } catch (e) {
+      console.warn(`Failed to open in ${harness}:`, e);
+      this.toast(`Could not open ${harness}: ${e.message}`, 'error');
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Telemetry & Status Loop
+  // -------------------------------------------------------------------------
+
+  startTelemetryLoop() {
+    if (this.state.telemetryTimer) clearInterval(this.state.telemetryTimer);
+    this.state.telemetryTimer = setInterval(() => this.fetchTelemetry(), 10000);
+  }
+
+  async fetchTelemetry() {
+    try {
+      const res = await fetch('/api/telemetry');
+      if (!res.ok) return;
+      const tel = await res.json();
+      this.updateTelemetryUI(tel);
+    } catch (e) {
+      // Telemetry is best-effort; WS broadcast remains the primary source.
+    }
+  }
+
+  updateTelemetryUI(tel) {
+    if (!tel) return;
+    const statCpu = document.getElementById('statCpu');
+    const statRam = document.getElementById('statRam');
+    const statAgents = document.getElementById('statAgents');
+
+    const cpu = tel.cpu_usage_pct ?? tel.cpu_usage ?? tel.cpu_percent;
+    if (statCpu) {
+      statCpu.textContent = cpu === undefined || cpu === null
+        ? 'CPU —'
+        : `CPU ${Math.round(Number(cpu))}%`;
+    }
+
+    if (statRam) {
+      if (tel.memory_used_mb === undefined || tel.memory_used_mb === null) {
+        statRam.textContent = 'RAM —';
+      } else {
+        const mb = Math.round(Number(tel.memory_used_mb));
+        statRam.textContent = mb >= 1024 ? `RAM ${(mb / 1024).toFixed(1)} GB` : `RAM ${mb} MB`;
+      }
+    }
+
+    const agents = tel.active_jobs_count ?? tel.active_jobs;
+    if (statAgents) {
+      statAgents.textContent = agents === undefined || agents === null
+        ? '— agents'
+        : `${agents} agent${Number(agents) === 1 ? '' : 's'}`;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Brain & Model Picker (Ctrl+M) — mirrors the TUI /brain and /models panels
+  // -------------------------------------------------------------------------
+
+  async fetchBrain() {
+    try {
+      const res = await this.api('/api/brain');
+      const data = await res.json();
+      this.state.brain = data;
+      this.renderBrainPill();
+      return data;
+    } catch (e) {
+      console.warn('Failed to fetch brain state:', e);
+      const dot = document.getElementById('pillBrainDot');
+      const label = document.getElementById('pillModel');
+      const pill = document.getElementById('btnBrainPicker');
+      if (!this.state.brain) {
+        if (dot) dot.className = 'status-indicator-dot dot-blocked';
+        if (label) label.textContent = '—';
+      }
+      if (pill) pill.title = 'Brain catalog unavailable. Is the ALFRED server running?';
+      return this.state.brain;
+    }
+  }
+
+  renderBrainPill() {
+    const b = this.state.brain;
+    if (!b) return;
+    this.updateHeroMeta();
+    const pill = document.getElementById('btnBrainPicker');
+    const label = document.getElementById('pillModel');
+    const dot = document.getElementById('pillBrainDot');
+
+    if (label) label.textContent = b.model || '—';
+    if (dot) {
+      dot.className = 'status-indicator-dot ' + (b.configured ? 'dot-online' : 'dot-blocked');
+    }
+    if (pill) {
+      const description = [
+        b.provider_label || b.provider,
+        `model: ${b.model_label || b.model}`,
+        b.configured ? 'configured' : 'not configured — pick another provider or run alfred setup',
+        'Ctrl+M to switch',
+      ].join('\n');
+      pill.title = description;
+      pill.setAttribute('aria-label', `Switch brain or model. Active: ${b.provider_label || b.provider}, ${b.model_label || b.model}.`);
+    }
+  }
+
+  async openBrainPicker(query = '') {
+    const initialQuery = typeof query === 'string' ? query.trim() : '';
+    if (!this.state.brain) await this.fetchBrain();
+    const b = this.state.brain;
+    const modal = document.getElementById('brainModal');
+    if (!b || !modal) {
+      this.toast('Brain catalog unavailable. Check that the ALFRED server is running.', 'error');
+      return;
+    }
+
+    const wasOpen = modal.open;
+    if (wasOpen && !initialQuery) {
+      modal.close();
+      return;
+    }
+
+    if (!wasOpen) {
+      const providers = Array.isArray(b.providers) ? b.providers : [];
+      this.state.brainSelectedProvider = b.provider || providers[0]?.id || null;
+      this.state.brainModalIndex = 0;
+      this.state.brainFocus = 'models';
+
+      if (this._brainStatusTimer) {
+        clearTimeout(this._brainStatusTimer);
+        this._brainStatusTimer = null;
+      }
+      const status = document.getElementById('brainStatus');
+      if (status) {
+        status.textContent = '';
+        status.className = 'brain-status';
+      }
+      const activeLabel = document.getElementById('brainActiveLabel');
+      if (activeLabel) activeLabel.textContent = `${b.provider} / ${b.model}`;
+
+      this.renderBrainProviders();
+      this.renderBrainModels('');
+      modal.showModal();
+    }
+
+    const filter = document.getElementById('brainModelFilter');
+    if (filter) {
+      filter.value = initialQuery;
+      this.state.brainModalIndex = 0;
+      if (initialQuery) this.renderBrainModels(initialQuery);
+      setTimeout(() => filter.focus({ preventScroll: true }), 30);
+    }
+  }
+
+  closeBrainPicker() {
+    document.getElementById('brainModal')?.close();
+  }
+
+  setBrainBusy(busy) {
+    this.state.brainBusy = busy;
+    ['brainProviderList', 'brainModelList'].forEach(id => {
+      const list = document.getElementById(id);
+      if (list) {
+        list.setAttribute('aria-busy', busy ? 'true' : 'false');
+        list.classList.toggle('is-busy', busy);
+      }
+    });
+  }
+
+  scrollListToRow(list, row) {
+    if (!list || !row) return;
+    const listRect = list.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    if (rowRect.top < listRect.top) {
+      list.scrollTop -= (listRect.top - rowRect.top);
+    } else if (rowRect.bottom > listRect.bottom) {
+      list.scrollTop += (rowRect.bottom - listRect.bottom);
+    }
+  }
+
+  renderBrainProviders() {
+    const list = document.getElementById('brainProviderList');
+    const b = this.state.brain;
+    if (!list || !b) return;
+
+    const providers = Array.isArray(b.providers) ? b.providers : [];
+    const selected = this.state.brainSelectedProvider || b.provider;
+    list.innerHTML = '';
+    list.setAttribute('aria-busy', this.state.brainBusy ? 'true' : 'false');
+    list.classList.toggle('is-busy', this.state.brainBusy);
+
+    if (providers.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'brain-empty';
+      empty.textContent = 'No providers in the catalog.';
+      list.appendChild(empty);
+      return;
+    }
+
+    providers.forEach((p, index) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'brain-row'
+        + (p.id === selected ? ' is-selected' : '')
+        + (p.id === b.provider ? ' is-active' : '');
+      row.id = `brain-provider-${index}`;
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', p.id === selected ? 'true' : 'false');
+      row.tabIndex = p.id === selected ? 0 : -1;
+
+      let tag;
+      let tagClass;
+      if (p.is_cli) {
+        tag = p.available ? '✓ installed' : 'not on PATH';
+        tagClass = p.available ? 'tag-installed' : 'tag-missing';
+      } else if (p.id === 'ollama') {
+        tag = 'local';
+        tagClass = 'tag-key';
+      } else {
+        tag = p.available ? 'key set' : (p.key_env || 'API');
+        tagClass = p.available ? 'tag-key' : 'tag-missing';
+      }
+
+      row.innerHTML = `
+        <span class="brain-row-prefix" aria-hidden="true">▸</span>
+        <span class="brain-row-id">${this.escapeHtml(p.id)}</span>
+        <span class="brain-row-tag ${tagClass}">[${this.escapeHtml(tag)}]</span>
+        <span class="brain-row-label">${this.escapeHtml(p.label || '')}</span>
+      `;
+
+      row.addEventListener('click', () => {
+        this.state.brainSelectedProvider = p.id;
+        this.state.brainModalIndex = 0;
+        this.renderBrainProviders();
+        this.renderBrainModels('');
+        document.getElementById('brainModelFilter')?.focus({ preventScroll: true });
+      });
+
+      list.appendChild(row);
+      if (p.id === selected) this.scrollListToRow(list, row);
+    });
+  }
+
+  renderBrainModels(filter = '') {
+    const list = document.getElementById('brainModelList');
+    const b = this.state.brain;
+    if (!list || !b) return;
+
+    const provider = this.state.brainSelectedProvider || b.provider;
+    const q = String(filter || '').trim().toLowerCase();
+
+    let models = (Array.isArray(b.models) ? b.models : []).filter(m => m.provider === provider);
+
+    if (models.length === 0) {
+      const p = (Array.isArray(b.providers) ? b.providers : []).find(x => x.id === provider);
+      if (p && p.default_model) {
+        models = [{
+          provider,
+          id: p.default_model,
+          label: `${p.short || p.id} default model`,
+          active: b.provider === provider && b.model === p.default_model,
+        }];
+      }
+    }
+
+    if (q) {
+      models = models.filter(m =>
+        String(m.id || '').toLowerCase().includes(q)
+        || String(m.label || '').toLowerCase().includes(q)
+        || String(m.provider || '').toLowerCase().includes(q)
+      );
+    }
+
+    const meta = document.getElementById('brainModelProvider');
+    if (meta) meta.textContent = provider;
+
+    list.innerHTML = '';
+    list.setAttribute('aria-busy', this.state.brainBusy ? 'true' : 'false');
+    list.classList.toggle('is-busy', this.state.brainBusy);
+    this._visibleBrainModels = models;
+
+    if (models.length === 0) {
+      list.removeAttribute('aria-activedescendant');
+      const empty = document.createElement('div');
+      empty.className = 'brain-empty';
+      empty.textContent = q
+        ? `No models match “${filter.trim()}”. Clear the filter or choose another provider.`
+        : `No catalog models for ${provider}. Its default model will be used.`;
+      list.appendChild(empty);
+      return;
+    }
+
+    this.state.brainModalIndex = Math.min(this.state.brainModalIndex, models.length - 1);
+    let selectedRow = null;
+
+    models.forEach((m, idx) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      const isSelected = idx === this.state.brainModalIndex;
+      const isActive = b.provider === provider && b.model === m.id;
+      row.className = 'brain-row'
+        + (isSelected ? ' is-selected' : '')
+        + (isActive ? ' is-active' : '');
+      row.dataset.index = String(idx);
+      row.id = `brain-model-${idx}`;
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      row.tabIndex = isSelected ? 0 : -1;
+
+      const tag = isActive ? '✓ active' : (m.provider || provider);
+      const tagClass = isActive ? 'tag-active' : 'tag-missing';
+
+      row.innerHTML = `
+        <span class="brain-row-prefix" aria-hidden="true">▸</span>
+        <span class="brain-row-id">${this.escapeHtml(m.id)}</span>
+        <span class="brain-row-tag ${tagClass}">[${this.escapeHtml(tag)}]</span>
+        <span class="brain-row-label">${this.escapeHtml(m.label || '')}</span>
+      `;
+
+      row.addEventListener('click', () => this.switchBrain(provider, m.id));
+      list.appendChild(row);
+      if (isSelected) selectedRow = row;
+    });
+
+    if (selectedRow) {
+      list.setAttribute('aria-activedescendant', selectedRow.id);
+      this.scrollListToRow(list, selectedRow);
+    } else {
+      list.removeAttribute('aria-activedescendant');
+    }
+  }
+
+  moveProviderSelection(direction) {
+    const b = this.state.brain;
+    const providers = Array.isArray(b?.providers) ? b.providers : [];
+    if (providers.length === 0) return;
+    const current = Math.max(0, providers.findIndex(p => p.id === (this.state.brainSelectedProvider || b.provider)));
+    const next = (current + direction + providers.length) % providers.length;
+    this.state.brainSelectedProvider = providers[next].id;
+    this.state.brainModalIndex = 0;
+    this.renderBrainProviders();
+    this.renderBrainModels('');
+    document.getElementById(`brain-provider-${next}`)?.focus({ preventScroll: true });
+  }
+
+  moveModelSelection(direction) {
+    const models = this._visibleBrainModels;
+    if (!models || models.length === 0) return;
+    const keepFilterFocus = document.activeElement?.id === 'brainModelFilter';
+    const next = (this.state.brainModalIndex + direction + models.length) % models.length;
+    this.state.brainModalIndex = next;
+    this.renderBrainModels(document.getElementById('brainModelFilter')?.value || '');
+    if (!keepFilterFocus) {
+      document.getElementById(`brain-model-${next}`)?.focus({ preventScroll: true });
+    }
+  }
+
+  handleBrainKeydown(e) {
+    const modal = document.getElementById('brainModal');
+    if (!modal || !modal.open) return;
+
+    const target = e.target;
+    const inProviders = !!target.closest?.('#brainProviderList');
+    const inModels = !!target.closest?.('#brainModelList');
+    const isFilter = target.id === 'brainModelFilter';
+    const filter = document.getElementById('brainModelFilter');
+
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      if (inProviders) {
+        filter?.focus({ preventScroll: true });
+      } else {
+        const row = document.querySelector('#brainProviderList .brain-row[tabindex="0"]')
+          || document.querySelector('#brainProviderList .brain-row');
+        row?.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const direction = e.key === 'ArrowDown' ? 1 : -1;
+      if (inProviders) {
+        this.moveProviderSelection(direction);
+      } else {
+        this.moveModelSelection(direction);
+      }
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      if (inProviders || inModels) {
+        e.preventDefault();
+        target.click();
+      } else if (isFilter) {
+        // Never switch models just because the filter has focus.
+        e.preventDefault();
+      }
+    }
+  }
+
+  async switchBrain(provider, model) {
+    const status = document.getElementById('brainStatus');
+    const sequence = ++this._brainSwitchSeq;
+    this.setBrainBusy(true);
+
+    if (this._brainStatusTimer) {
+      clearTimeout(this._brainStatusTimer);
+      this._brainStatusTimer = null;
+    }
+
+    const setStatus = (message, kind = 'progress') => {
+      if (!status) return;
+      status.textContent = message;
+      status.className = `brain-status is-${kind}`;
+    };
+
+    setStatus(`→ switching to ${provider}${model ? ` · ${model}` : ''}…`, 'progress');
+
+    try {
+      const res = await fetch('/api/brain', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider, model: model || null }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (sequence !== this._brainSwitchSeq) return;
+
+      if (!res.ok) {
+        setStatus(`! ${data.error || `switch failed (${res.status})`}`, 'error');
+        return;
+      }
+
+      this.state.brain = data;
+      this.state.brainSelectedProvider = data.provider;
+      this.state.brainModalIndex = 0;
+      this.renderBrainPill();
+
+      const filterEl = document.getElementById('brainModelFilter');
+      if (filterEl) filterEl.value = '';
+
+      this.renderBrainProviders();
+      this.renderBrainModels('');
+
+      const activeLabel = document.getElementById('brainActiveLabel');
+      if (activeLabel) activeLabel.textContent = `${data.provider} / ${data.model}`;
+
+      setStatus(`✓ ${data.short} · ${data.model} — saved`, 'success');
+      this._brainStatusTimer = setTimeout(() => {
+        if (sequence === this._brainSwitchSeq && status) {
+          status.textContent = '';
+          status.className = 'brain-status';
+        }
+      }, 2200);
+    } catch (err) {
+      if (sequence !== this._brainSwitchSeq) return;
+      setStatus(`! switch failed: ${err.message}`, 'error');
+    } finally {
+      if (sequence === this._brainSwitchSeq) this.setBrainBusy(false);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Command Palette (Ctrl+K)
+  // -------------------------------------------------------------------------
+
+  openPalette(initialQuery = '') {
+    const modal = document.getElementById('paletteModal');
+    const input = document.getElementById('paletteInput');
+    if (!modal) return;
+    const query = typeof initialQuery === 'string' ? initialQuery.trim() : '';
+
+    if (modal.open && !query) {
+      modal.close();
+      return;
+    }
+    if (!modal.open) modal.showModal();
+
+    this.renderPaletteItems(query);
+    if (input) {
+      input.value = query;
+      input.focus();
+    }
+  }
+
+  getPaletteCommands() {
+    const harnessList = (this.state.harnesses && this.state.harnesses.length
+      ? this.state.harnesses
+      : [
+        { id: 'alfred', name: 'ALFRED Native' },
+        { id: 'agy', name: 'Antigravity' },
+        { id: 'claude', name: 'Claude Code' },
+        { id: 'codex', name: 'Codex' },
+        { id: 'cursor', name: 'Cursor' },
+        { id: 'opencode', name: 'OpenCode' },
+      ])
+      .filter(h => h.installed !== false || h.id === 'alfred')
+      .map(h => ({
+        id: `harness_${h.id}`,
+        title: `Switch to ${h.name || h.id}`,
+        subtitle: h.id === this.state.activeHarness ? 'Current harness' : 'External coding harness',
+        group: 'Harnesses',
+        icon: 'icon-layers',
+        badge: String(h.id || '').toUpperCase(),
+        action: () => this.switchHarness(h.id),
+      }));
+
+    return [
+      {
+        id: 'new_chat',
+        title: 'New conversation',
+        subtitle: 'Start a clean thread in this workspace',
+        group: 'Conversation',
+        icon: 'icon-plus',
+        badge: 'Ctrl+N',
+        action: () => this.createNewChat(),
+      },
+      {
+        id: 'focus_composer',
+        title: 'Focus composer',
+        subtitle: 'Jump straight to the prompt',
+        group: 'Conversation',
+        icon: 'icon-command',
+        badge: 'Ctrl+L',
+        action: () => document.getElementById('chatInput')?.focus({ preventScroll: true }),
+      },
+      {
+        id: 'slash_help',
+        title: 'Slash command reference',
+        subtitle: 'Every local command ALFRED understands',
+        group: 'Conversation',
+        icon: 'icon-terminal',
+        badge: '/help',
+        action: () => this.openSlashHelp(),
+      },
+      {
+        id: 'toggle_sidebar',
+        title: 'Toggle sidebar',
+        subtitle: 'Sessions, harnesses, and controls',
+        group: 'Workbench',
+        icon: 'icon-sidebar',
+        badge: 'Ctrl+B',
+        action: () => this.toggleSidebar(),
+      },
+      {
+        id: 'toggle_dock',
+        title: 'Toggle workbench dock',
+        subtitle: 'Fleet, live screen, or working changes',
+        group: 'Workbench',
+        icon: 'icon-panel',
+        badge: 'Ctrl+J',
+        action: () => this.toggleDrawer(),
+      },
+      {
+        id: 'workspace_switch',
+        title: 'Switch workspace',
+        subtitle: this.state.context?.project_name || 'Choose another folder',
+        group: 'Workbench',
+        icon: 'icon-folder',
+        badge: 'Workspace',
+        action: () => this.toggleWorkspaceMenu(),
+      },
+      {
+        id: 'open_fleet',
+        title: 'Fleet & agents',
+        subtitle: 'Supervised jobs and live agent panes',
+        group: 'Workbench',
+        icon: 'icon-fleet',
+        badge: '/fleet',
+        action: () => {
+          this.switchDrawerTab('fleet');
+          this.setDrawerOpen(true);
+        },
+      },
+      {
+        id: 'open_screen',
+        title: 'Live screen',
+        subtitle: 'Watch the active agent surface',
+        group: 'Workbench',
+        icon: 'icon-screen',
+        badge: 'Dock',
+        action: () => {
+          this.switchDrawerTab('screen');
+          this.setDrawerOpen(true);
+        },
+      },
+      {
+        id: 'open_diff',
+        title: 'Working changes',
+        subtitle: 'Review the git diff for this workspace',
+        group: 'Workbench',
+        icon: 'icon-diff',
+        badge: '/diff',
+        action: () => {
+          this.switchDrawerTab('diff');
+          this.setDrawerOpen(true);
+          this.fetchDiff({ force: true });
+        },
+      },
+      {
+        id: 'switch_brain',
+        title: 'Switch brain / model',
+        subtitle: 'Pick the model backing this thread',
+        group: 'Model & voice',
+        icon: 'icon-brain',
+        badge: 'Ctrl+M',
+        action: () => this.openBrainPicker(),
+      },
+      {
+        id: 'voice_listen',
+        title: 'Talk to ALFRED',
+        subtitle: 'Speak a request; it runs automatically',
+        group: 'Model & voice',
+        icon: 'icon-mic',
+        badge: 'Ctrl+Shift+M',
+        action: () => this.toggleVoiceListen(),
+      },
+      ...harnessList,
+      {
+        id: 'settings',
+        title: 'Interface settings',
+        subtitle: 'Density, motion, timestamps, and dock',
+        group: 'Safety',
+        icon: 'icon-settings',
+        badge: 'Ctrl+,',
+        action: () => this.openSettings(),
+      },
+      {
+        id: 'prune_fleet',
+        title: 'Prune finished fleet jobs',
+        subtitle: 'Clear completed jobs from the dock',
+        group: 'Safety',
+        icon: 'icon-trash',
+        badge: 'Clean',
+        danger: true,
+        action: () => this.pruneFleet(),
+      },
+      {
+        id: 'emergency_stop',
+        title: 'Stop all supervised agents',
+        subtitle: 'Emergency halt for every running job',
+        group: 'Safety',
+        icon: 'icon-shield',
+        badge: 'Safety',
+        danger: true,
+        action: () => this.emergencyStop(),
+      },
+    ];
+  }
+
+  renderPaletteItems(query) {
+    this.state.paletteQuery = String(query || '').toLowerCase().trim();
+    this.state.paletteApps = [];
+    this.state.paletteIndex = 0;
+    this.renderPaletteList();
+    this.queuePaletteAppSearch(this.state.paletteQuery);
+  }
+
+  queuePaletteAppSearch(q) {
+    if (this._paletteAppTimer) {
+      clearTimeout(this._paletteAppTimer);
+      this._paletteAppTimer = null;
+    }
+    this.state.paletteAppSeq += 1;
+
+    const seq = this.state.paletteAppSeq;
+    this._paletteAppTimer = setTimeout(async () => {
+      this._paletteAppTimer = null;
+      try {
+        const res = await this.api(`/api/apps?q=${encodeURIComponent(q)}&limit=6`);
+        const data = await res.json();
+        if (seq !== this.state.paletteAppSeq) return;
+        if (this.state.paletteQuery !== q) return;
+        const modal = document.getElementById('paletteModal');
+        if (!modal?.open) return;
+        this.state.paletteApps = (Array.isArray(data.apps) ? data.apps : [])
+          .filter(app => app.launchable !== false);
+        this.state.paletteIndex = 0;
+        this.renderPaletteList();
+      } catch (_) {
+        // The index may still be warming; commands remain usable.
+      }
+    }, 130);
+  }
+
+  async launchApp(target) {
+    try {
+      await this.api('/api/apps/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target }),
+      });
+      this.toast(`Opening ${target}…`, 'success', 2400);
+    } catch (e) {
+      this.toast(`Could not open ${target}: ${e.message}`, 'error', 6500);
+    }
+  }
+
+  renderPaletteList() {
+    const listEl = document.getElementById('paletteList');
+    const input = document.getElementById('paletteInput');
+    if (!listEl) return;
+    const q = this.state.paletteQuery || '';
+    const commands = this.getPaletteCommands().filter(c =>
+      !q
+      || c.title.toLowerCase().includes(q)
+      || (c.subtitle || '').toLowerCase().includes(q)
+      || (c.group || '').toLowerCase().includes(q)
+      || c.id.toLowerCase().includes(q)
+    );
+
+    const appItems = (this.state.paletteApps || []).map(app => ({
+      id: `app:${app.name}`,
+      title: app.name,
+      subtitle: 'Launch installed application',
+      group: 'Applications',
+      icon: 'icon-rocket',
+      badge: 'App',
+      app: true,
+      action: () => this.launchApp(app.name),
+    }));
+    const items = [...commands, ...appItems];
+
+    listEl.innerHTML = '';
+    this.state.paletteIndex = 0;
+
+    if (items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'palette-empty';
+      empty.setAttribute('role', 'status');
+      empty.textContent = `No commands or apps match “${this.state.paletteQuery}”.`;
+      listEl.appendChild(empty);
+      input?.removeAttribute('aria-activedescendant');
+      return;
+    }
+
+    const groups = new Map();
+    items.forEach(item => {
+      const group = item.app ? 'Applications' : (item.group || 'Commands');
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(item);
+    });
+
+    let idx = 0;
+    groups.forEach((groupItems, groupName) => {
+      const heading = document.createElement('div');
+      heading.className = 'palette-group';
+      heading.setAttribute('role', 'presentation');
+      heading.textContent = groupName.toUpperCase();
+      listEl.appendChild(heading);
+
+      groupItems.forEach(cmd => {
+        const item = document.createElement('div');
+        const selected = idx === 0;
+        item.className = `palette-item${selected ? ' selected' : ''}${cmd.danger ? ' is-danger' : ''}`;
+        item.id = `palette-opt-${idx}`;
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', selected ? 'true' : 'false');
+        item.dataset.commandId = cmd.id;
+        item.innerHTML = `
+          <div class="palette-item-left">
+            <svg class="icon-xs" aria-hidden="true" style="color: var(--accent);"><use href="#${this.escapeHtml(cmd.icon || (cmd.app ? 'icon-rocket' : 'icon-terminal'))}"></use></svg>
+            <span class="palette-item-copy">
+              <span class="palette-item-title">${this.escapeHtml(cmd.title)}</span>
+              ${cmd.subtitle ? `<span class="palette-item-sub">${this.escapeHtml(cmd.subtitle)}</span>` : ''}
+            </span>
+          </div>
+          <span class="palette-item-badge">${this.escapeHtml(cmd.badge || '')}</span>
+        `;
+
+        item.addEventListener('click', () => {
+          document.getElementById('paletteModal')?.close();
+          cmd.action();
+        });
+        listEl.appendChild(item);
+        idx += 1;
+      });
+    });
+
+    input?.setAttribute('aria-activedescendant', 'palette-opt-0');
+  }
+
+  scrollPaletteSelection() {
+    const listEl = document.getElementById('paletteList');
+    const selected = listEl?.querySelector('.palette-item.selected');
+    selected?.scrollIntoView({ block: 'nearest' });
+  }
+
+  handlePaletteKeydown(e) {
+    const listEl = document.getElementById('paletteList');
+    if (!listEl) return;
+    const items = listEl.querySelectorAll('.palette-item');
+    if (items.length === 0) return;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const direction = e.key === 'ArrowDown' ? 1 : -1;
+      this.state.paletteIndex = (this.state.paletteIndex + direction + items.length) % items.length;
+      items.forEach((it, idx) => {
+        const selected = idx === this.state.paletteIndex;
+        it.classList.toggle('selected', selected);
+        it.setAttribute('aria-selected', selected ? 'true' : 'false');
+        if (selected) {
+          document.getElementById('paletteInput')?.setAttribute('aria-activedescendant', it.id);
+        }
+      });
+      this.scrollPaletteSelection();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      items[this.state.paletteIndex]?.click();
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Settings, dock mode, and working-tree diff
+  // -------------------------------------------------------------------------
+
+  defaultSettings() {
+    const prefersReducedMotion = typeof window !== 'undefined'
+      && window.matchMedia
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return {
+      density: 'comfortable',
+      reduceMotion: !!prefersReducedMotion,
+      timestamps: true,
+      showTools: true,
+      autoDock: false,
+      dockTab: 'fleet',
+      dockWidth: 384,
+    };
+  }
+
+  initSettings() {
+    const defaults = this.defaultSettings();
+    let stored = {};
+    try {
+      stored = JSON.parse(localStorage.getItem('alfred.settings') || '{}') || {};
+    } catch (_) {
+      stored = {};
+    }
+    const settings = { ...defaults, ...stored };
+    settings.density = settings.density === 'compact' ? 'compact' : 'comfortable';
+    settings.dockTab = ['fleet', 'screen', 'diff'].includes(settings.dockTab) ? settings.dockTab : 'fleet';
+    settings.showTools = settings.showTools !== false;
+    settings.timestamps = settings.timestamps !== false;
+    settings.reduceMotion = !!settings.reduceMotion;
+    settings.autoDock = !!settings.autoDock;
+    const width = Number(settings.dockWidth);
+    settings.dockWidth = Number.isFinite(width) ? Math.min(600, Math.max(300, width)) : 384;
+
+    this.state.settings = settings;
+    this.setDockWidth(settings.dockWidth, { persist: false });
+    this.applySettings();
+    this.syncSettingsControls();
+  }
+
+  applySettings() {
+    const s = this.state.settings || this.defaultSettings();
+    document.documentElement.dataset.density = s.density;
+    document.documentElement.dataset.motion = s.reduceMotion ? 'reduced' : 'full';
+    document.body.classList.toggle('hide-timestamps', !s.timestamps);
+    document.body.classList.toggle('tools-hidden', !s.showTools);
+  }
+
+  saveSettings() {
+    try {
+      localStorage.setItem('alfred.settings', JSON.stringify(this.state.settings));
+    } catch (_) {
+      // Private browsing may block storage; the session still honors changes.
+    }
+  }
+
+  syncSettingsControls() {
+    const s = this.state.settings || {};
+    document.querySelectorAll('[data-setting="density"]').forEach(btn => {
+      btn.setAttribute('aria-checked', btn.dataset.value === s.density ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-setting="dockTab"]').forEach(btn => {
+      btn.setAttribute('aria-checked', btn.dataset.value === s.dockTab ? 'true' : 'false');
+    });
+    const bind = (id, value) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = !!value;
+    };
+    bind('settingReduceMotion', s.reduceMotion);
+    bind('settingTimestamps', s.timestamps);
+    bind('settingShowTools', s.showTools);
+    bind('settingAutoDock', s.autoDock);
+  }
+
+  updateSetting(key, value) {
+    const s = this.state.settings;
+    if (!s) return;
+    if (key === 'density') s.density = value === 'compact' ? 'compact' : 'comfortable';
+    else if (key === 'dockTab') {
+      if (['fleet', 'screen', 'diff'].includes(value)) s.dockTab = value;
+    } else if (key in s) {
+      s[key] = !!value;
+    } else {
+      return;
+    }
+    this.applySettings();
+    this.syncSettingsControls();
+    this.saveSettings();
+  }
+
+  resetSettings() {
+    this.state.settings = this.defaultSettings();
+    this.applySettings();
+    this.syncSettingsControls();
+    this.setDockWidth(this.state.settings.dockWidth, { persist: false });
+    this.saveSettings();
+    this.toast('Interface settings restored to defaults.', 'success', 2400);
+  }
+
+  openSettings() {
+    const modal = document.getElementById('settingsModal');
+    if (!modal) return;
+    this.closeWorkspaceMenu();
+    this.closeComposerActions();
+    this.closeAutonomyMenu();
+    this.syncSettingsControls();
+    this._settingsOpen = true;
+    if (!modal.open) modal.showModal();
+    setTimeout(() => modal.querySelector('.segmented-item[aria-checked="true"]')?.focus({ preventScroll: true }), 40);
+  }
+
+  closeSettings() {
+    const modal = document.getElementById('settingsModal');
+    this._settingsOpen = false;
+    modal?.close();
+  }
+
+  isDockMode() {
+    return typeof window !== 'undefined'
+      && window.matchMedia
+      && window.matchMedia('(min-width: 1180px)').matches;
+  }
+
+  observeMainPane() {
+    const main = document.querySelector('.main-pane');
+    const shell = document.getElementById('appShell');
+    if (!main || !shell) return;
+
+    const apply = () => {
+      const width = main.getBoundingClientRect().width;
+      shell.classList.toggle('main-sm', width < 760);
+      shell.classList.toggle('main-xs', width < 460);
+    };
+
+    apply();
+    if (typeof ResizeObserver !== 'undefined') {
+      this._mainResizeObserver?.disconnect();
+      this._mainResizeObserver = new ResizeObserver(apply);
+      this._mainResizeObserver.observe(main);
+    } else {
+      window.addEventListener('resize', apply);
+    }
+  }
+
+  syncDrawerMode() {
+    const docked = this.isDockMode();
+    this.state.isDock = docked;
+    const drawer = document.getElementById('drawerPanel');
+    const shell = document.getElementById('appShell');
+    if (!drawer || !shell) return;
+    const open = drawer.classList.contains('open');
+    shell.classList.toggle('drawer-open', open && docked);
+    drawer.setAttribute('aria-modal', docked ? 'false' : 'true');
+    drawer.setAttribute('role', docked ? 'complementary' : 'dialog');
+    document.getElementById('drawerBackdrop')?.classList.toggle('open', open && !docked);
+  }
+
+  bindDockResizer() {
+    const resizer = document.getElementById('dockResizer');
+    const shell = document.getElementById('appShell');
+    if (!resizer || !shell) return;
+
+    let dragging = false;
+    let startX = 0;
+    let startWidth = 0;
+
+    const onMove = (e) => {
+      if (!dragging) return;
+      const width = Math.min(600, Math.max(300, startWidth - (e.clientX - startX)));
+      this.setDockWidth(width, { persist: false });
+    };
+
+    const onUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      document.body.classList.remove('is-resizing-dock');
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      this.setDockWidth(this.currentDockWidth(), { persist: true });
+    };
+
+    resizer.addEventListener('pointerdown', (e) => {
+      if (!this.isDockMode()) return;
+      dragging = true;
+      startX = e.clientX;
+      startWidth = this.currentDockWidth();
+      document.body.classList.add('is-resizing-dock');
+      try { resizer.setPointerCapture(e.pointerId); } catch (_) { /* optional */ }
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+  }
+
+  currentDockWidth() {
+    const shell = document.getElementById('appShell');
+    if (!shell) return this.state.settings?.dockWidth || 384;
+    const raw = getComputedStyle(shell).getPropertyValue('--dock-w');
+    const width = parseInt(raw, 10);
+    return Number.isFinite(width) ? width : (this.state.settings?.dockWidth || 384);
+  }
+
+  setDockWidth(width, { persist = false } = {}) {
+    const shell = document.getElementById('appShell');
+    const next = Math.min(600, Math.max(300, Math.round(Number(width) || 384)));
+    shell?.style.setProperty('--dock-w', `${next}px`);
+    if (this.state.settings) this.state.settings.dockWidth = next;
+    if (!persist) return;
+    if (this._dockSaveTimer) clearTimeout(this._dockSaveTimer);
+    this._dockSaveTimer = setTimeout(() => {
+      this._dockSaveTimer = null;
+      this.saveSettings();
+    }, 220);
+  }
+
+  async fetchDiff({ force = false, focusPath = null } = {}) {
+    const requestId = ++this.state.diffRequestId;
+    if (!this.state.diff) {
+      this.state.diffLoading = true;
+      this.renderDiff(null);
+    }
+    if (focusPath !== null) this.state.diffFilter = focusPath || null;
+
+    try {
+      const res = await this.api('/api/workspace/diff');
+      if (requestId !== this.state.diffRequestId) return;
+      const payload = await res.json();
+      this.state.diff = payload;
+      this.state.diffLoading = false;
+      this.renderDiff(payload);
+    } catch (e) {
+      if (requestId !== this.state.diffRequestId) return;
+      this.state.diffLoading = false;
+      const viewer = document.getElementById('diffViewer');
+      if (viewer) {
+        viewer.innerHTML = '';
+        const box = document.createElement('div');
+        box.className = 'diff-empty';
+        box.textContent = `Could not load working changes: ${e.message}`;
+        viewer.appendChild(box);
+      }
+      if (force) this.toast(`Working changes unavailable: ${e.message}`, 'error', 5000);
+    }
+  }
+
+  renderDiff(payload) {
+    const branchEl = document.getElementById('diffBranch');
+    const summaryEl = document.getElementById('diffSummary');
+    const fileList = document.getElementById('diffFileList');
+    const viewer = document.getElementById('diffViewer');
+    if (!viewer) return;
+
+    if (!payload) {
+      if (branchEl) branchEl.querySelector('span').textContent = this.state.context?.branch || 'main';
+      if (summaryEl) summaryEl.textContent = 'Loading…';
+      if (fileList) fileList.innerHTML = '';
+      viewer.innerHTML = '<div class="diff-empty">Reading working tree…</div>';
+      return;
+    }
+
+    const branch = payload.branch || this.state.context?.branch || 'main';
+    if (branchEl) {
+      const label = branchEl.querySelector('span');
+      if (label) label.textContent = branch;
+      branchEl.title = payload.path || '';
+    }
+
+    const files = Array.isArray(payload.files) ? payload.files : [];
+    const additions = files.reduce((sum, f) => sum + (Number(f.additions) || 0), 0);
+    const deletions = files.reduce((sum, f) => sum + (Number(f.deletions) || 0), 0);
+    if (summaryEl) {
+      summaryEl.textContent = payload.is_repo === false
+        ? 'not a git repository'
+        : (files.length === 0
+          ? 'working tree clean'
+          : `${files.length} file${files.length === 1 ? '' : 's'} · +${additions} −${deletions}`);
+    }
+
+    if (fileList) {
+      fileList.innerHTML = '';
+      files.forEach(file => {
+        const status = String(file.status || 'M');
+        const active = this.state.diffFilter === file.path;
+        const row = document.createElement('div');
+        row.className = 'diff-file-row';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `diff-file${active ? ' is-active' : ''}`;
+        btn.dataset.diffPath = file.path;
+        btn.title = file.path;
+        const add = Number(file.additions) || 0;
+        const del = Number(file.deletions) || 0;
+        btn.innerHTML = `
+          <span class="diff-file-status status-${this.escapeHtml(status)}">${this.escapeHtml(status)}</span>
+          <span class="diff-file-path">${this.escapeHtml(file.path)}</span>
+          ${add ? `<span class="diff-file-add">+${add}</span>` : ''}
+          ${del ? `<span class="diff-file-del">-${del}</span>` : ''}
+        `;
+        const actions = document.createElement('div');
+        actions.className = 'diff-git-actions';
+        const isStaged = !!file.staged;
+        const gitBtn = document.createElement('button');
+        gitBtn.type = 'button';
+        gitBtn.className = 'diff-git-btn';
+        gitBtn.dataset.gitAction = isStaged ? 'unstage' : 'stage';
+        gitBtn.dataset.diffPath = file.path;
+        gitBtn.title = isStaged ? `Unstage ${file.path}` : `Stage ${file.path}`;
+        gitBtn.textContent = isStaged ? '-' : '+';
+        const discardBtn = document.createElement('button');
+        discardBtn.type = 'button';
+        discardBtn.className = 'diff-git-btn is-danger';
+        discardBtn.dataset.gitAction = 'discard';
+        discardBtn.dataset.diffPath = file.path;
+        discardBtn.title = `Discard changes to ${file.path}`;
+        discardBtn.textContent = '×';
+        actions.appendChild(gitBtn);
+        actions.appendChild(discardBtn);
+        row.appendChild(btn);
+        row.appendChild(actions);
+        fileList.appendChild(row);
+      });
+    }
+
+    const filterBar = document.getElementById('diffFilterBar');
+    if (filterBar) {
+      if (this.state.diffFilter) {
+        filterBar.hidden = false;
+        filterBar.innerHTML = `
+          <span>Showing: <strong>${this.escapeHtml(this.state.diffFilter)}</strong></span>
+          <button type="button" class="btn-text-subtle" id="btnClearDiffFilter">Clear filter</button>
+        `;
+        document.getElementById('btnClearDiffFilter')?.addEventListener('click', () => {
+          this.state.diffFilter = null;
+          this.renderDiff(this.state.diff);
+        });
+      } else {
+        filterBar.hidden = true;
+        filterBar.innerHTML = '';
+      }
+    }
+
+    viewer.innerHTML = '';
+
+    if (payload.is_repo === false) {
+      const box = document.createElement('div');
+      box.className = 'diff-empty';
+      box.textContent = payload.note || 'This workspace is not a git repository.';
+      viewer.appendChild(box);
+      return;
+    }
+
+    if (!payload.patch || !String(payload.patch).trim()) {
+      const box = document.createElement('div');
+      box.className = 'diff-empty';
+      box.textContent = files.length === 0
+        ? 'Working tree clean. Nothing to review.'
+        : 'No textual patch available for these files (binary, ignored, or too large).';
+      viewer.appendChild(box);
+      return;
+    }
+
+    let patch = String(payload.patch);
+    if (this.state.diffFilter) {
+      patch = this.filterPatchByFile(patch, this.state.diffFilter);
+      if (!patch.trim()) {
+        const box = document.createElement('div');
+        box.className = 'diff-empty';
+        box.textContent = `No textual patch for ${this.state.diffFilter}.`;
+        viewer.appendChild(box);
+        return;
+      }
+    }
+
+    const pre = document.createElement('pre');
+    pre.className = 'diff-patch';
+    const fragment = document.createDocumentFragment();
+    const lines = patch.split('\n');
+    const maxLines = 12000;
+    lines.slice(0, maxLines).forEach(line => {
+      const span = document.createElement('span');
+      let cls = 'diff-line';
+      if (line.startsWith('diff --git ')) cls += ' file';
+      else if (line.startsWith('@@')) cls += ' hunk';
+      else if (line.startsWith('+++ ') || line.startsWith('--- ')
+        || line.startsWith('index ') || line.startsWith('new file mode ')
+        || line.startsWith('deleted file mode ') || line.startsWith('similarity index ')
+        || line.startsWith('rename from ') || line.startsWith('rename to ')
+        || line.startsWith('\\ No newline')) cls += ' meta';
+      else if (line.startsWith('+')) cls += ' add';
+      else if (line.startsWith('-')) cls += ' del';
+      span.className = cls;
+      span.textContent = line || ' ';
+      fragment.appendChild(span);
+    });
+    if (lines.length > maxLines) {
+      const note = document.createElement('div');
+      note.className = 'diff-note';
+      note.textContent = `… ${lines.length - maxLines} more lines not shown.`;
+      fragment.appendChild(note);
+    }
+    pre.appendChild(fragment);
+    viewer.appendChild(pre);
+
+    if (payload.truncated) {
+      const note = document.createElement('div');
+      note.className = 'diff-note';
+      note.textContent = 'The server truncated this patch. Narrow it down by selecting a file.';
+      viewer.appendChild(note);
+    }
+  }
+
+  filterPatchByFile(patch, path) {
+    const sections = String(patch).split(/(?=^diff --git )/m);
+    const match = sections.find(section => {
+      const header = section.split('\n')[0] || '';
+      return header.includes(` a/${path} `) || header.includes(` b/${path} `)
+        || header.endsWith(` b/${path}`) || header.endsWith(` a/${path}`);
+    });
+    return match || '';
+  }
+
+  toggleToolsFromSettings(hidden) {
+    this.state.settings.showTools = !hidden;
+    this.applySettings();
+    this.syncSettingsControls();
+    this.saveSettings();
+  }
+
+  updateScrollButton() {
+    const plane = document.getElementById('messagesPlane');
+    const btn = document.getElementById('btnScrollBottom');
+    const list = document.getElementById('messagesList');
+    if (!plane || !btn) return;
+    const hasMessages = !!list && list.style.display !== 'none' && list.children.length > 0;
+    const distance = plane.scrollHeight - plane.scrollTop - plane.clientHeight;
+    btn.hidden = !hasMessages || distance < 140;
+  }
+
+  // -------------------------------------------------------------------------
+  // Utilities
+  // -------------------------------------------------------------------------
+
+  setGreeting() {
+    const el = document.getElementById('emptyTitle');
+    if (!el) return;
+    const hour = new Date().getHours();
+    const part = hour < 12 ? 'Good morning' : (hour < 18 ? 'Good afternoon' : 'Good evening');
+    el.textContent = `${part}, Sir.`;
+  }
+
+  autoResizeComposer() {
+    if (typeof CSS !== 'undefined' && CSS.supports && CSS.supports('field-sizing', 'content')) return;
+    const input = document.getElementById('chatInput');
+    if (!input) return;
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(input.scrollHeight, 190)}px`;
+  }
+
+  scrollToBottom(force = false) {
+    const plane = document.getElementById('messagesPlane');
+    if (!plane) return;
+
+    const distance = plane.scrollHeight - plane.scrollTop - plane.clientHeight;
+    if (!force && distance > 80) {
+      this.updateScrollButton();
+      return;
+    }
+    if (this._scrollRaf) return;
+
+    this._scrollRaf = requestAnimationFrame(() => {
+      plane.scrollTop = plane.scrollHeight;
+      this._scrollRaf = null;
+      this.updateScrollButton();
+    });
+  }
+
+  scheduleTokenCount() {
+    if (this._tokenRaf) return;
+    this._tokenRaf = requestAnimationFrame(() => {
+      this._tokenRaf = null;
+      this.updateTokenCount();
+    });
+  }
+
+  updateTokenCount() {
+    const el = document.getElementById('tokenCounter');
+    const list = document.getElementById('messagesList');
+    const meter = document.getElementById('contextMeter');
+    const ring = document.getElementById('contextRing');
+    if (!el || !list) return;
+
+    const text = (list.textContent || '').trim();
+    const approx = Math.ceil(text.length / 4);
+    const limit = 200000;
+    const ratio = Math.min(1, approx / limit);
+    const pct = Math.round(ratio * 100);
+
+    const compact = approx >= 1000
+      ? `${(approx / 1000).toFixed(approx >= 10000 ? 0 : 1)}k`
+      : String(approx);
+    el.textContent = `${compact} / 200k`;
+
+    if (meter) {
+      meter.classList.toggle('is-warm', pct >= 60 && pct < 85);
+      meter.classList.toggle('is-hot', pct >= 85);
+      meter.title = `Approximate conversation context: ${approx.toLocaleString()} of 200,000 tokens (${pct}%)`;
+    }
+
+    if (ring) {
+      const circumference = 56.55;
+      ring.style.strokeDashoffset = String(circumference * (1 - ratio));
+    }
+  }
+
+  formatMarkdown(content) {
+    if (!content) return '';
+
+    const codeBlocks = [];
+    const inlineCodes = [];
+    let source = String(content);
+
+    // Pull fenced code out before any inline processing so its characters are
+    // never treated as markdown.
+    source = source.replace(/```([^\n`]*)\n([\s\S]*?)```/g, (_m, lang, code) => {
+      const language = String(lang || '').trim().split(/\s+/)[0] || '';
+      const idx = codeBlocks.length;
+      codeBlocks.push({
+        language,
+        html: this.highlightCode(code.replace(/\n$/, ''), language),
+      });
+      return `\u0000CB${idx}\u0000`;
+    });
+
+    source = source.replace(/`([^`\n]+)`/g, (_m, code) => {
+      const idx = inlineCodes.length;
+      inlineCodes.push(this.escapeHtml(code));
+      return `\u0000IC${idx}\u0000`;
+    });
+
+    source = this.escapeHtml(source);
+
+    const lines = source.split('\n');
+    const rendered = [];
+    let paragraph = [];
+    let index = 0;
+
+    const flushParagraph = () => {
+      if (paragraph.length === 0) return;
+      rendered.push(`<p>${this.renderInlineMarkdown(paragraph.join('\n'))}</p>`);
+      paragraph = [];
+    };
+
+    const parseTableRow = (line) => line
+      .trim()
+      .replace(/^\|/, '')
+      .replace(/\|$/, '')
+      .split('|')
+      .map(cell => cell.trim());
+
+    while (index < lines.length) {
+      const line = lines[index];
+
+      if (!line.trim()) {
+        flushParagraph();
+        index += 1;
+        continue;
+      }
+
+      // A standalone fenced block.
+      if (/^\u0000CB\d+\u0000$/.test(line.trim())) {
+        flushParagraph();
+        rendered.push(line.trim());
+        index += 1;
+        continue;
+      }
+
+      const heading = line.match(/^(#{1,6})\s+(.*)$/);
+      if (heading) {
+        flushParagraph();
+        const level = heading[1].length;
+        rendered.push(`<h${level}>${this.renderInlineMarkdown(heading[2])}</h${level}>`);
+        index += 1;
+        continue;
+      }
+
+      if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+        flushParagraph();
+        rendered.push('<hr>');
+        index += 1;
+        continue;
+      }
+
+      if (/^\s*&gt;\s?/.test(line)) {
+        flushParagraph();
+        const quote = [];
+        while (index < lines.length && /^\s*&gt;\s?/.test(lines[index])) {
+          quote.push(lines[index].replace(/^\s*&gt;\s?/, ''));
+          index += 1;
+        }
+        rendered.push(`<blockquote>${this.renderInlineMarkdown(quote.join('\n'))}</blockquote>`);
+        continue;
+      }
+
+      // Pipe table: header row followed by a separator row.
+      if (line.includes('|') && index + 1 < lines.length
+        && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[index + 1])
+        && lines[index + 1].includes('-')) {
+        flushParagraph();
+        const header = parseTableRow(line);
+        index += 2;
+        const rows = [];
+        while (index < lines.length && lines[index].includes('|') && lines[index].trim()) {
+          rows.push(parseTableRow(lines[index]));
+          index += 1;
+        }
+        const headHtml = header
+          .map(cell => `<th>${this.renderInlineMarkdown(cell)}</th>`)
+          .join('');
+        const bodyHtml = rows
+          .map(row => `<tr>${header.map((_h, i) => `<td>${this.renderInlineMarkdown(row[i] || '')}</td>`).join('')}</tr>`)
+          .join('');
+        rendered.push(`<div class="md-table-wrap"><table><thead><tr>${headHtml}</tr></thead><tbody>${bodyHtml}</tbody></table></div>`);
+        continue;
+      }
+
+      const unordered = line.match(/^\s*[-*+]\s+(.*)$/);
+      if (unordered) {
+        flushParagraph();
+        const items = [];
+        while (index < lines.length) {
+          const item = lines[index].match(/^\s*[-*+]\s+(.*)$/);
+          if (!item) break;
+          items.push(`<li>${this.renderInlineMarkdown(item[1])}</li>`);
+          index += 1;
+        }
+        rendered.push(`<ul>${items.join('')}</ul>`);
+        continue;
+      }
+
+      const ordered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+      if (ordered) {
+        flushParagraph();
+        const items = [];
+        while (index < lines.length) {
+          const item = lines[index].match(/^\s*\d+[.)]\s+(.*)$/);
+          if (!item) break;
+          items.push(`<li>${this.renderInlineMarkdown(item[1])}</li>`);
+          index += 1;
+        }
+        rendered.push(`<ol>${items.join('')}</ol>`);
+        continue;
+      }
+
+      paragraph.push(line);
+      index += 1;
+    }
+
+    flushParagraph();
+    let html = rendered.join('\n');
+
+    html = html.replace(/\u0000CB(\d+)\u0000/g, (_m, idx) => {
+      const block = codeBlocks[Number(idx)];
+      if (!block) return '';
+      const label = block.language || 'text';
+      return `<div class="md-code">
+        <div class="md-code-head">
+          <span class="md-code-lang">${this.escapeHtml(label)}</span>
+          <button type="button" class="code-copy" title="Copy code">
+            <svg class="icon-xs" aria-hidden="true"><use href="#icon-copy"></use></svg>
+            <span>Copy</span>
+          </button>
+        </div>
+        <pre><code>${block.html}</code></pre>
+      </div>`;
+    });
+
+    html = html.replace(/\u0000IC(\d+)\u0000/g, (_m, idx) => {
+      return `<code>${inlineCodes[Number(idx)] || ''}</code>`;
+    });
+
+    return html;
+  }
+
+  renderInlineMarkdown(text) {
+    let html = String(text || '');
+    const links = [];
+
+    html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, label, url) => {
+      const idx = links.length;
+      links.push(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`);
+      return `\u0000LK${idx}\u0000`;
+    });
+
+    html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+    html = html.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    html = html.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+    html = html.replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?:;]|$)/g, '$1<em>$2</em>');
+    html = html.replace(/\u0000LK(\d+)\u0000/g, (_m, idx) => links[Number(idx)] || '');
+    return html.replace(/\n/g, '<br>');
+  }
+
+  highlightCode(code, lang) {
+    const language = String(lang || '').toLowerCase();
+    const hashComment = ['py', 'python', 'sh', 'bash', 'shell', 'zsh', 'fish', 'ps1', 'powershell', 'yaml', 'yml', 'toml', 'rb', 'ruby', 'r', 'perl', 'pl', 'make', 'makefile'].includes(language);
+    const dashComment = ['sql', 'lua'].includes(language);
+    const keywords = new Set([
+      'const', 'let', 'var', 'function', 'return', 'if', 'else', 'for', 'while', 'do',
+      'switch', 'case', 'break', 'continue', 'class', 'extends', 'new', 'this', 'super',
+      'import', 'from', 'export', 'default', 'async', 'await', 'try', 'catch', 'finally',
+      'throw', 'typeof', 'instanceof', 'in', 'of', 'null', 'undefined', 'true', 'false',
+      'public', 'private', 'protected', 'static', 'readonly', 'interface', 'type', 'enum',
+      'implements', 'namespace', 'declare', 'abstract', 'as', 'satisfies', 'keyof',
+      'fn', 'pub', 'struct', 'impl', 'trait', 'use', 'mod', 'mut', 'match', 'loop',
+      'unsafe', 'crate', 'where', 'dyn', 'ref', 'move', 'self', 'Self', 'Some', 'None',
+      'Ok', 'Err', 'def', 'elif', 'lambda', 'pass', 'raise', 'with', 'yield', 'global',
+      'nonlocal', 'assert', 'del', 'not', 'and', 'or', 'is', 'print', 'func', 'go',
+      'defer', 'chan', 'select', 'range', 'package', 'map', 'int', 'string', 'bool',
+      'package', 'void', 'include', 'define', 'endif', 'ifdef', 'ifndef', 'echo', 'then',
+      'fi', 'done', 'esac', 'export', 'local', 'declare', 'alias', 'sudo', 'cd', 'set',
+    ]);
+
+    let html = '';
+    let i = 0;
+    const length = code.length;
+
+    const isIdentStart = (ch) => /[A-Za-z_$]/.test(ch);
+    const isIdentPart = (ch) => /[A-Za-z0-9_$]/.test(ch);
+
+    while (i < length) {
+      const ch = code[i];
+      const next = code[i + 1];
+
+      // Line comments
+      if ((hashComment && ch === '#') || (dashComment && ch === '-' && next === '-')
+        || (!hashComment && !dashComment && ch === '/' && next === '/')) {
+        let end = code.indexOf('\n', i);
+        if (end === -1) end = length;
+        html += `<span class="tok-com">${this.escapeHtml(code.slice(i, end))}</span>`;
+        i = end;
+        continue;
+      }
+
+      // Block comments
+      if (ch === '/' && next === '*') {
+        let end = code.indexOf('*/', i + 2);
+        end = end === -1 ? length : end + 2;
+        html += `<span class="tok-com">${this.escapeHtml(code.slice(i, end))}</span>`;
+        i = end;
+        continue;
+      }
+
+      // Strings
+      if (ch === '"' || ch === "'" || ch === '`') {
+        const quote = ch;
+        let end = i + 1;
+        while (end < length) {
+          if (code[end] === '\\') {
+            end += 2;
+            continue;
+          }
+          if (code[end] === quote) {
+            end += 1;
+            break;
+          }
+          if (quote !== '`' && code[end] === '\n') break;
+          end += 1;
+        }
+        html += `<span class="tok-str">${this.escapeHtml(code.slice(i, end))}</span>`;
+        i = end;
+        continue;
+      }
+
+      // Numbers
+      if (/[0-9]/.test(ch)) {
+        let end = i + 1;
+        while (end < length && /[0-9a-fA-FxX._]/.test(code[end])) end += 1;
+        html += `<span class="tok-num">${this.escapeHtml(code.slice(i, end))}</span>`;
+        i = end;
+        continue;
+      }
+
+      // Identifiers and keywords
+      if (isIdentStart(ch)) {
+        let end = i + 1;
+        while (end < length && isIdentPart(code[end])) end += 1;
+        const word = code.slice(i, end);
+        let after = end;
+        while (after < length && (code[after] === ' ' || code[after] === '\t')) after += 1;
+
+        if (keywords.has(word)) {
+          html += `<span class="tok-key">${this.escapeHtml(word)}</span>`;
+        } else if (code[after] === '(') {
+          html += `<span class="tok-fn">${this.escapeHtml(word)}</span>`;
+        } else if (/^[A-Z][A-Za-z0-9_]*$/.test(word) && word.length > 1) {
+          html += `<span class="tok-type">${this.escapeHtml(word)}</span>`;
+        } else {
+          html += this.escapeHtml(word);
+        }
+        i = end;
+        continue;
+      }
+
+      html += this.escapeHtml(ch);
+      i += 1;
+    }
+
+    return html;
+  }
+
+  escapeHtml(str) {
+    if (str === undefined || str === null) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // -------------------------------------------------------------------------
+  // Phase 3 Helpers: Mentions, Queue, Edit/Regen, Git Actions, Direct PTY
+  // -------------------------------------------------------------------------
+
+  toggleDrawerWide() {
+    const shell = document.getElementById('appShell');
+    const btn = document.getElementById('btnDrawerWide');
+    if (!shell) return;
+    const isWide = shell.classList.toggle('drawer-wide');
+    if (btn) btn.classList.toggle('is-active', isWide);
+    btn?.setAttribute('aria-pressed', isWide ? 'true' : 'false');
+    setTimeout(() => this.syncAgentPtySize(), 160);
+  }
+
+  toggleAgentDirectMode(force = null) {
+    const next = force === null ? !this.state.agentDirectMode : !!force;
+    this.state.agentDirectMode = next;
+    const btn = document.getElementById('btnAgentDirectMode');
+    const view = document.getElementById('agentScreenView');
+    if (btn) {
+      btn.classList.toggle('is-active', next);
+      btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+    }
+    if (view) view.classList.toggle('direct-active', next);
+  }
+
+  handleAgentScreenKeydown(e) {
+    if (!this.state.agentDirectMode || !this.state.selectedAgentId) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.metaKey || (e.ctrlKey && e.shiftKey)) return;
+    if (e.shiftKey && e.key === 'Escape') {
+      e.preventDefault();
+      this.toggleAgentDirectMode(false);
+      document.getElementById('agentPromptInput')?.focus({ preventScroll: true });
+      return;
+    }
+
+    let mapped = null;
+    if (e.ctrlKey && e.key.length === 1 && /^[a-zA-Z]$/.test(e.key)) {
+      mapped = `ctrl+${e.key.toLowerCase()}`;
+    } else {
+      const map = {
+        Enter: 'enter',
+        Escape: 'esc',
+        Tab: 'tab',
+        Backspace: 'backspace',
+        Delete: 'delete',
+        ArrowUp: 'up',
+        ArrowDown: 'down',
+        ArrowLeft: 'left',
+        ArrowRight: 'right',
+        Home: 'home',
+        End: 'end',
+        PageUp: 'pageup',
+        PageDown: 'pagedown',
+      };
+      if (map[e.key]) {
+        mapped = map[e.key];
+      } else if (!e.ctrlKey && !e.altKey && e.key.length === 1) {
+        mapped = e.key;
+      }
+    }
+    if (!mapped) return;
+    e.preventDefault();
+    this.sendAgentKey(mapped);
+  }
+
+  setupAgentResizeObserver() {
+    const view = document.getElementById('agentScreenView');
+    if (!view || typeof ResizeObserver === 'undefined') return;
+    if (!this._agentResizeObserver) {
+      let timer = null;
+      this._agentResizeObserver = new ResizeObserver(() => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = null;
+          this.syncAgentPtySize();
+        }, 180);
+      });
+      this._agentResizeObserver.observe(view);
+    }
+    this.syncAgentPtySize();
+  }
+
+  async syncAgentPtySize() {
+    const agentId = this.state.selectedAgentId;
+    const view = document.getElementById('agentScreenView');
+    if (!agentId || !view || view.clientWidth < 120) return;
+    const cols = Math.max(40, Math.min(220, Math.floor((view.clientWidth - 20) / 7.5)));
+    const rows = Math.max(12, Math.min(80, Math.floor((view.clientHeight - 18) / 14)));
+    if (cols === this._lastResizeCols && rows === this._lastResizeRows) return;
+    this._lastResizeCols = cols;
+    this._lastResizeRows = rows;
+    try {
+      await fetch(`/api/agents/${encodeURIComponent(agentId)}/resize`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cols, rows }),
+      });
+    } catch (_) {
+      // Exited or transitioning panes safely ignore resize.
+    }
+  }
+
+  renderComposerQueue() {
+    const box = document.getElementById('composerQueue');
+    if (!box) return;
+    const queue = this.state.queuedPrompts || [];
+    if (!queue.length) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    box.innerHTML = queue.map((item, idx) => `
+      <div class="queue-row">
+        <span class="queue-text">Queued #${idx + 1}: ${this.escapeHtml(item.text)}</span>
+        <button type="button" class="btn-text-subtle" data-queue-remove="${idx}">Remove</button>
+      </div>
+    `).join('');
+    box.querySelectorAll('[data-queue-remove]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.queueRemove);
+        this.state.queuedPrompts.splice(idx, 1);
+        this.renderComposerQueue();
+      });
+    });
+  }
+
+  updateMentionMenu() {
+    const input = document.getElementById('chatInput');
+    if (!input) return;
+    const pos = input.selectionStart ?? input.value.length;
+    const prefix = input.value.slice(0, pos);
+    const match = prefix.match(/(?:^|\s)@([A-Za-z0-9_.\-\/]*)$/);
+    if (!match) {
+      this.closeMentionMenu();
+      return;
+    }
+    const q = match[1] || '';
+    const start = pos - match[1].length - 1;
+    this.state.mentionRange = { start, end: pos };
+    this.state.mentionQuery = q;
+
+    if (this._mentionTimer) clearTimeout(this._mentionTimer);
+    this._mentionTimer = setTimeout(async () => {
+      this._mentionTimer = null;
+      try {
+        const res = await this.api(`/api/workspace/files?q=${encodeURIComponent(q)}`);
+        const payload = await res.json();
+        if (!this.state.mentionRange) return;
+        this.state.mentionFiles = Array.isArray(payload.files) ? payload.files.slice(0, 12) : [];
+        this.state.mentionIndex = 0;
+        this.renderMentionMenu();
+      } catch (_) {
+        this.closeMentionMenu();
+      }
+    }, 90);
+  }
+
+  renderMentionMenu() {
+    const menu = document.getElementById('mentionMenu');
+    if (!menu) return;
+    const files = this.state.mentionFiles || [];
+    if (!files.length) {
+      menu.hidden = true;
+      menu.innerHTML = '';
+      this.state.mentionOpen = false;
+      return;
+    }
+    this.state.mentionOpen = true;
+    menu.hidden = false;
+    menu.innerHTML = files.map((file, idx) => `
+      <button type="button" class="mention-item${idx === this.state.mentionIndex ? ' is-selected' : ''}" role="option" data-mention-path="${this.escapeHtml(file)}">
+        <span>@${this.escapeHtml(file)}</span>
+      </button>
+    `).join('');
+    menu.querySelectorAll('[data-mention-path]').forEach((btn) => {
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        this.selectMentionFile(btn.dataset.mentionPath);
+      });
+    });
+  }
+
+  handleMentionKeydown(e) {
+    if (!this.state.mentionOpen || !this.state.mentionFiles?.length) return false;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      this.state.mentionIndex = (this.state.mentionIndex + 1) % this.state.mentionFiles.length;
+      this.renderMentionMenu();
+      return true;
+    }
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      this.state.mentionIndex = (this.state.mentionIndex - 1 + this.state.mentionFiles.length) % this.state.mentionFiles.length;
+      this.renderMentionMenu();
+      return true;
+    }
+    if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
+      e.preventDefault();
+      const chosen = this.state.mentionFiles[this.state.mentionIndex];
+      if (chosen) this.selectMentionFile(chosen);
+      return true;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      this.closeMentionMenu();
+      return true;
+    }
+    return false;
+  }
+
+  selectMentionFile(relPath) {
+    const input = document.getElementById('chatInput');
+    const range = this.state.mentionRange;
+    if (!input || !range) return;
+    const val = input.value;
+    const inserted = `@${relPath} `;
+    input.value = `${val.slice(0, range.start)}${inserted}${val.slice(range.end)}`;
+    const cursor = range.start + inserted.length;
+    input.setSelectionRange(cursor, cursor);
+    input.focus({ preventScroll: true });
+    this.autoResizeComposer();
+    this.closeMentionMenu();
+  }
+
+  closeMentionMenu() {
+    this.state.mentionOpen = false;
+    this.state.mentionRange = null;
+    const menu = document.getElementById('mentionMenu');
+    if (menu) {
+      menu.hidden = true;
+      menu.innerHTML = '';
+    }
+  }
+
+  async attachWorkingDiff() {
+    try {
+      const res = await this.api('/api/workspace/diff');
+      const payload = await res.json();
+      const patch = String(payload.patch || '').trim();
+      if (!patch) {
+        this.toast('Working tree is clean (no diff to attach).', 'info', 2800);
+        return;
+      }
+      const trimmed = patch.length > 16000 ? `${patch.slice(0, 16000)}\n... [truncated]` : patch;
+      this.state.attachments.push({
+        id: ++this.state.attachmentSeq,
+        name: 'working-tree.diff',
+        size: trimmed.length,
+        content: trimmed,
+      });
+      this.renderAttachments();
+      document.getElementById('chatInput')?.focus({ preventScroll: true });
+    } catch (e) {
+      this.toast(`Could not load working diff: ${e.message}`, 'error', 5000);
+    }
+  }
+
+  async askReviewWorkingDiff() {
+    if (this.state.isStreaming) {
+      this.toast('Stop the active turn before starting a diff review.', 'info', 3000);
+      return;
+    }
+    await this.attachWorkingDiff();
+    await this.sendMessage({
+      overrideText: 'Review the attached working diff for bugs, regressions, edge cases, and missing tests.',
+    });
+  }
+
+  async runWorkspaceGitAction(action, relPath) {
+    if (!action || !relPath) return;
+    if (action === 'discard') {
+      const ok = await this.confirmAction({
+        title: 'Discard file changes',
+        message: `Discard uncommitted changes to "${relPath}"? Untracked files will be deleted.`,
+        label: 'Discard',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    try {
+      await this.api('/api/workspace/git', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, path: relPath }),
+      });
+      this.toast(`Git ${action}: ${relPath}`, 'success', 2400);
+      await this.fetchDiff({ force: true });
+      this.fetchContext();
+    } catch (e) {
+      this.toast(`Git ${action} failed: ${e.message}`, 'error', 5500);
+    }
+  }
+
+  startEditMessage(card) {
+    if (!card || this.state.isStreaming) {
+      if (this.state.isStreaming) this.toast('Wait or stop the active turn before editing.', 'info', 2800);
+      return;
+    }
+    const idx = Number(card.dataset.msgIndex);
+    if (!Number.isInteger(idx) || idx < 0) return;
+    const textEl = card.querySelector('.msg-text');
+    const contentEl = card.querySelector('.msg-content');
+    if (!textEl || !contentEl || contentEl.querySelector('.msg-edit-box')) return;
+
+    const original = card.dataset.rawContent || textEl.innerText || '';
+    textEl.hidden = true;
+    const box = document.createElement('div');
+    box.className = 'msg-edit-box';
+    const ta = document.createElement('textarea');
+    ta.className = 'msg-edit-textarea';
+    ta.value = original;
+    const actions = document.createElement('div');
+    actions.className = 'msg-edit-actions';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn-text-subtle';
+    cancelBtn.textContent = 'Cancel';
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'btn-primary-subtle';
+    saveBtn.textContent = 'Save & Resend';
+    actions.appendChild(cancelBtn);
+    actions.appendChild(saveBtn);
+    box.appendChild(ta);
+    box.appendChild(actions);
+    contentEl.appendChild(box);
+    ta.focus();
+
+    const cleanup = () => {
+      box.remove();
+      textEl.hidden = false;
+    };
+    cancelBtn.addEventListener('click', cleanup);
+    saveBtn.addEventListener('click', async () => {
+      const nextText = ta.value.trim();
+      if (!nextText) return;
+      const list = document.getElementById('messagesList');
+      if (list) {
+        const cards = Array.from(list.querySelectorAll('.message-card'));
+        cards.slice(idx).forEach(el => el.remove());
+      }
+      await this.sendMessage({ overrideText: nextText, replaceFrom: idx });
+    });
+  }
+
+  async regenerateFromCard(card) {
+    if (!card || this.state.isStreaming) {
+      if (this.state.isStreaming) this.toast('Stop the active turn before regenerating.', 'info', 2800);
+      return;
+    }
+    const idx = Number(card.dataset.msgIndex);
+    const list = document.getElementById('messagesList');
+    if (!list || !Number.isInteger(idx)) return;
+    const cards = Array.from(list.querySelectorAll('.message-card'));
+    let userIdx = -1;
+    let userText = '';
+    for (let i = idx - 1; i >= 0; i -= 1) {
+      if (cards[i].classList.contains('user')) {
+        userIdx = Number(cards[i].dataset.msgIndex ?? i);
+        userText = (cards[i].dataset.rawContent || cards[i].querySelector('.msg-text')?.innerText || '').trim();
+        break;
+      }
+    }
+    if (userIdx < 0 || !userText) {
+      this.toast('No preceding user prompt found to regenerate from.', 'info', 3000);
+      return;
+    }
+    cards.slice(userIdx).forEach(el => el.remove());
+    await this.sendMessage({ overrideText: userText, replaceFrom: userIdx });
+  }
+
+  formatCompactTime(epochSecs) {
+    if (!epochSecs) return '';
+    const now = Math.floor(Date.now() / 1000);
+    const diff = Math.max(0, now - epochSecs);
+    if (diff < 60) return 'now';
+    if (diff < 3600) return `${Math.floor(diff / 60)}m`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
+    if (diff < 604800) return `${Math.floor(diff / 86400)}d`;
+    if (diff < 2592000) return `${Math.floor(diff / 604800)}w`;
+    return `${Math.floor(diff / 2592000)}mo`;
+  }
+
+  formatRelativeTime(epochSecs) {
+    if (!epochSecs) return 'just now';
+    const now = Math.floor(Date.now() / 1000);
+    const diff = Math.max(0, now - epochSecs);
+    if (diff < 60) return `${diff}s ago`;
+    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+    return `${Math.floor(diff / 86400)}d ago`;
+  }
+}
+
+// Global bootstrap
+window.addEventListener('DOMContentLoaded', () => {
+  window.app = new AlfredApp();
+  window.app.init();
+});

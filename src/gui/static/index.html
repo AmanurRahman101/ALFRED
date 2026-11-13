@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0c0c0c">
+  <title>ALFRED — Command Center</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="obsidian-theme">
+  <a class="skip-link" href="#chatInput">Skip to composer</a>
+
+  <!-- Icon set -->
+  <svg style="display: none;" xmlns="http://www.w3.org/2000/svg">
+    <!-- Official ALFRED mark: the TUI bow tie. -->
+    <symbol id="icon-bowtie" viewBox="0 0 64 48">
+      <g transform="translate(0 -8)">
+        <path fill="currentColor" d="M30 32 L11 20 C8.2 18.2 5.2 20.2 6 23.4 L9.2 32 L6 40.6 C5.2 43.8 8.2 45.8 11 44 Z"/>
+        <path fill="currentColor" d="M34 32 L53 20 C55.8 18.2 58.8 20.2 58 23.4 L54.8 32 L58 40.6 C58.8 43.8 55.8 45.8 53 44 Z"/>
+        <rect fill="currentColor" x="28" y="25" width="8" height="14" rx="2.4"/>
+      </g>
+    </symbol>
+    <symbol id="icon-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="4 17 10 11 4 5"></polyline>
+      <line x1="12" y1="19" x2="20" y2="19"></line>
+    </symbol>
+    <symbol id="icon-rocket" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"></path>
+      <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"></path>
+      <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"></path>
+      <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"></path>
+    </symbol>
+    <symbol id="icon-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="16 18 22 12 16 6"></polyline>
+      <polyline points="8 6 2 12 8 18"></polyline>
+    </symbol>
+    <symbol id="icon-brain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"></path>
+      <path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"></path>
+      <path d="M12 5v13"></path>
+    </symbol>
+    <symbol id="icon-cursor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="3 3 10.07 19.97 12.58 12.58 19.97 10.07 3 3"></polygon>
+    </symbol>
+    <symbol id="icon-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+      <polyline points="2 17 12 22 22 17"></polyline>
+      <polyline points="2 12 12 17 22 12"></polyline>
+    </symbol>
+    <symbol id="icon-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+    </symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="8"></circle>
+      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+    </symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="12" y1="5" x2="12" y2="19"></line>
+      <line x1="5" y1="12" x2="19" y2="12"></line>
+    </symbol>
+    <symbol id="icon-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="12" y1="19" x2="12" y2="5"></line>
+      <polyline points="5 12 12 5 19 12"></polyline>
+    </symbol>
+    <symbol id="icon-stop" viewBox="0 0 24 24" fill="currentColor">
+      <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+    </symbol>
+    <symbol id="icon-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+      <line x1="12" y1="19" x2="12" y2="22"></line>
+    </symbol>
+    <symbol id="icon-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+    </symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="20 6 9 17 4 12"></polyline>
+    </symbol>
+    <symbol id="icon-screen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+      <line x1="8" y1="21" x2="16" y2="21"></line>
+      <line x1="12" y1="17" x2="12" y2="21"></line>
+    </symbol>
+    <symbol id="icon-fleet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+      <circle cx="9" cy="7" r="4"></circle>
+      <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+      <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+    </symbol>
+    <symbol id="icon-diff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="18" cy="18" r="3"></circle>
+      <circle cx="6" cy="6" r="3"></circle>
+      <path d="M6 21V9a9 9 0 0 0 9 9"></path>
+    </symbol>
+    <symbol id="icon-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="3 6 5 6 21 6"></polyline>
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+    </symbol>
+    <symbol id="icon-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 20h9"></path>
+      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+    </symbol>
+    <symbol id="icon-more" viewBox="0 0 24 24" fill="currentColor">
+      <circle cx="5" cy="12" r="1.7"></circle>
+      <circle cx="12" cy="12" r="1.7"></circle>
+      <circle cx="19" cy="12" r="1.7"></circle>
+    </symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="23 4 23 10 17 10"></polyline>
+      <polyline points="1 20 1 14 7 14"></polyline>
+      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+    </symbol>
+    <symbol id="icon-panel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+      <line x1="9" y1="3" x2="9" y2="21"></line>
+    </symbol>
+    <symbol id="icon-sidebar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+      <line x1="9" y1="4" x2="9" y2="20"></line>
+    </symbol>
+    <symbol id="icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="18" y1="6" x2="6" y2="18"></line>
+      <line x1="6" y1="6" x2="18" y2="18"></line>
+    </symbol>
+    <symbol id="icon-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="6 9 12 15 18 9"></polyline>
+    </symbol>
+    <symbol id="icon-paperclip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+    </symbol>
+    <symbol id="icon-command" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"></path>
+    </symbol>
+    <symbol id="icon-git-branch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="6" y1="3" x2="6" y2="15"></line>
+      <circle cx="18" cy="6" r="3"></circle>
+      <circle cx="6" cy="18" r="3"></circle>
+      <path d="M18 9a9 9 0 0 1-9 9"></path>
+    </symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+    </symbol>
+    <symbol id="icon-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="4" y1="21" x2="4" y2="14"></line>
+      <line x1="4" y1="10" x2="4" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="12"></line>
+      <line x1="12" y1="8" x2="12" y2="3"></line>
+      <line x1="20" y1="21" x2="20" y2="16"></line>
+      <line x1="20" y1="12" x2="20" y2="3"></line>
+      <line x1="1" y1="14" x2="7" y2="14"></line>
+      <line x1="9" y1="8" x2="15" y2="8"></line>
+      <line x1="17" y1="16" x2="23" y2="16"></line>
+    </symbol>
+    <symbol id="icon-arrow-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="12" y1="5" x2="12" y2="19"></line>
+      <polyline points="19 12 12 19 5 12"></polyline>
+    </symbol>
+    <symbol id="icon-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="7" y1="17" x2="17" y2="7"></line>
+      <polyline points="7 7 17 7 17 17"></polyline>
+    </symbol>
+    <symbol id="icon-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+      <polyline points="14 2 14 8 20 8"></polyline>
+      <line x1="16" y1="13" x2="8" y2="13"></line>
+      <line x1="16" y1="17" x2="8" y2="17"></line>
+    </symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10"></circle>
+      <polyline points="12 6 12 12 16 14"></polyline>
+    </symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+    </symbol>
+    <symbol id="icon-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+    </symbol>
+  </svg>
+
+  <div class="app-shell" id="appShell">
+    <!-- ── Sidebar ─────────────────────────────────────────────── -->
+    <aside class="sidebar" id="sidebar" aria-label="Sessions and status">
+      <div class="sidebar-top">
+        <div class="brand-row">
+          <div class="brand-mark">
+            <svg class="brand-icon" aria-hidden="true"><use href="#icon-bowtie"></use></svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">ALFRED</span>
+            <span class="brand-sub">COMMAND CENTER</span>
+          </div>
+          <button class="icon-btn sidebar-mobile-close" id="btnCloseSidebar" aria-label="Close sidebar">
+            <svg class="icon-sm" aria-hidden="true"><use href="#icon-x"></use></svg>
+          </button>
+        </div>
+
+        <button class="btn-new-chat" id="btnNewChat" type="button">
+          <span class="btn-content">
+            <svg class="icon-sm" aria-hidden="true"><use href="#icon-plus"></use></svg>
+            <span>New chat</span>
+          </span>
+          <kbd class="kbd-subtle">Ctrl+N</kbd>
+        </button>
+
+        <div class="filter-box">
+          <svg class="icon-xs" aria-hidden="true"><use href="#icon-search"></use></svg>
+          <input type="search" id="sessionFilterInput" placeholder="Search sessions" aria-label="Search sessions">
+        </div>
+      </div>
+
+      <div class="sidebar-section-row">
+        <span class="sidebar-section-label">Projects</span>
+        <button class="icon-btn" id="btnRefreshSessions" title="Refresh projects & chats" aria-label="Refresh sessions">
+          <svg class="icon-xs" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+        </button>
+      </div>
+
+      <div class="sessions-scroll" id="sessionsTreeList" aria-busy="false">
+        <!-- Session folders and items populated dynamically -->
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="harness-switcher" id="harnessSwitcher">
+          <button class="harness-current" id="btnHarnessMenu">
+            <span class="harness-badge" id="activeHarnessBadge">A</span>
+            <span class="harness-meta">
+              <span class="harness-name" id="currentHarnessName">ALFRED</span>
+              <span class="harness-sub" id="activeHarnessInfo">Native runtime</span>
+            </span>
+            <svg class="icon-xs harness-chevron"><use href="#icon-chevron-down"></use></svg>
+          </button>
+
+          <div class="harness-menu" id="harnessMenu">
+            <div class="harness-menu-label">Switch workspace</div>
+            <button class="rail-item active" data-harness="alfred" title="ALFRED Native">
+              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-terminal"></use></svg></span>
+              <span class="rail-name">ALFRED</span>
+              <span class="rail-dot dot-online"></span>
+            </button>
+            <button class="rail-item" data-harness="agy" title="Antigravity">
+              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-rocket"></use></svg></span>
+              <span class="rail-name">Antigravity</span>
+              <span class="rail-dot dot-idle"></span>
+            </button>
+            <button class="rail-item" data-harness="claude" title="Claude Code">
+              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-code"></use></svg></span>
+              <span class="rail-name">Claude Code</span>
+              <span class="rail-dot dot-idle"></span>
+            </button>
+            <button class="rail-item" data-harness="codex" title="Codex">
+              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-brain"></use></svg></span>
+              <span class="rail-name">Codex</span>
+              <span class="rail-dot dot-idle"></span>
+            </button>
+            <button class="rail-item" data-harness="cursor" title="Cursor">
+              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-cursor"></use></svg></span>
+              <span class="rail-name">Cursor</span>
+              <span class="rail-dot dot-idle"></span>
+            </button>
+            <button class="rail-item" data-harness="hermes" title="Hermes">
+              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-zap"></use></svg></span>
+              <span class="rail-name">Hermes</span>
+              <span class="rail-dot dot-idle"></span>
+            </button>
+            <button class="rail-item" data-harness="opencode" title="OpenCode">
+              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-layers"></use></svg></span>
+              <span class="rail-name">OpenCode</span>
+              <span class="rail-dot dot-idle"></span>
+            </button>
+          </div>
+        </div>
+
+        <div class="status-strip" id="telemetryBar">
+          <div class="status-line">
+            <span class="status-indicator-dot dot-idle" id="statusKernelDot"></span>
+            <span class="status-text" id="statusKernelText" role="status" aria-live="polite">Connecting…</span>
+            <button class="btn-status-stop" id="btnStatusStopAll" title="Stop all supervised agents (keeps their logs)" aria-label="Stop all supervised agents">
+              <svg class="icon-xs" aria-hidden="true"><use href="#icon-stop"></use></svg>
+              <span>Stop all</span>
+            </button>
+          </div>
+          <div class="status-line status-line-sub">
+            <span class="telemetry-stat" id="statAgents">— agents</span>
+            <span class="status-sep">·</span>
+            <span class="telemetry-stat" id="statCpu">CPU —</span>
+            <span class="status-sep">·</span>
+            <span class="telemetry-stat" id="statRam">RAM —</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ── Main pane ───────────────────────────────────────────── -->
+    <main class="main-pane">
+      <h1 class="sr-only">ALFRED Command Center</h1>
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn" id="btnToggleSidebar" title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="true">
+            <svg class="icon-sm" aria-hidden="true"><use href="#icon-sidebar"></use></svg>
+          </button>
+
+          <div class="workspace-switcher" id="workspaceSwitcher">
+            <button class="workspace-btn" id="btnWorkspaceMenu" type="button" aria-haspopup="menu" aria-expanded="false" title="Switch workspace">
+              <span class="workspace-avatar" aria-hidden="true">
+                <svg class="icon-sm"><use href="#icon-folder"></use></svg>
+              </span>
+              <span class="workspace-meta">
+                <span class="workspace-name" id="workspaceName">ALFRED</span>
+                <span class="workspace-sub">
+                  <svg class="icon-xs" aria-hidden="true"><use href="#icon-git-branch"></use></svg>
+                  <span id="workspaceBranch">main</span>
+                </span>
+              </span>
+              <svg class="icon-xs workspace-chevron" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
+            </button>
+
+            <div class="workspace-menu" id="workspaceMenu" role="menu" aria-label="Workspaces" hidden>
+              <div class="workspace-menu-head">
+                <span class="workspace-menu-kicker">WORKSPACES</span>
+                <span class="workspace-menu-hint">switch the active project root</span>
+              </div>
+              <div class="workspace-menu-list" id="workspaceList"></div>
+              <div class="workspace-list-foot" id="workspaceListFoot" hidden></div>
+              <form class="workspace-open-form" id="workspaceOpenForm">
+                <label class="sr-only" for="workspacePathInput">Open workspace path</label>
+                <svg class="icon-xs" aria-hidden="true"><use href="#icon-folder"></use></svg>
+                <input id="workspacePathInput" type="text" placeholder="Open another folder…" autocomplete="off" spellcheck="false">
+                <button type="submit" class="workspace-open-btn" title="Switch workspace" aria-label="Switch workspace">↵</button>
+              </form>
+            </div>
+          </div>
+
+          <span class="topbar-divider" aria-hidden="true"></span>
+          <div class="thread-meta">
+            <span class="thread-title" id="stageThreadTitle">New conversation</span>
+            <span class="thread-sub" id="stageMetaChip">ALFRED · main</span>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button class="search-trigger" id="searchTriggerBtn" title="Search, commands, and apps" aria-label="Search, commands, and apps">
+            <svg class="icon-sm" aria-hidden="true"><use href="#icon-search"></use></svg>
+            <span class="search-placeholder">Search or run a command</span>
+            <kbd class="kbd-shortcut">Ctrl K</kbd>
+          </button>
+          <button class="topbar-action" id="btnQuickAgent" title="Open the agent fleet" aria-label="Open the agent fleet">
+            <svg class="icon-sm" aria-hidden="true"><use href="#icon-fleet"></use></svg>
+            <span class="topbar-action-label">Agents</span>
+          </button>
+          <button class="icon-btn" id="btnOpenAppDirect" title="Open project in harness app" aria-label="Open project in harness app">
+            <svg class="icon-sm" aria-hidden="true"><use href="#icon-rocket"></use></svg>
+          </button>
+          <button class="icon-btn" id="btnSettings" title="Settings (Ctrl+,)" aria-label="Open settings" aria-haspopup="dialog">
+            <svg class="icon-sm" aria-hidden="true"><use href="#icon-settings"></use></svg>
+          </button>
+          <button class="icon-btn" id="btnToggleDrawer" title="Toggle workbench dock (Ctrl+J)" aria-label="Toggle workbench dock" aria-controls="drawerPanel" aria-expanded="false">
+            <svg class="icon-sm" aria-hidden="true"><use href="#icon-panel"></use></svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="messages-plane" id="messagesPlane">
+        <div class="empty-state" id="emptyState">
+          <div class="alfred-crest">
+            <div class="crest-bowtie" aria-hidden="true">
+              <span class="crest-motif">^v^</span>
+              <svg class="icon-bowtie-hero"><use href="#icon-bowtie"></use></svg>
+              <span class="crest-motif">^v^</span>
+            </div>
+            <pre class="crest-wordmark" aria-hidden="true">    ████   ██      ██████  █████   ██████  █████ 
+   ██  ██  ██      ██      ██  ██  ██      ██  ██
+   ██████  ██      █████   █████   █████   ██  ██
+   ██  ██  ██      ██      ██ ██   ██      ██  ██
+   ██  ██  ██████  ██      ██  ██  ██████  █████ </pre>
+            <h2 class="empty-title" id="emptyTitle">Good evening, Sir.</h2>
+            <p class="empty-desc">At your service. Ask me to build, inspect, or automate anything on this machine.</p>
+
+            <div class="hero-deck" role="status" aria-live="polite">
+              <div class="hero-metric">
+                <span class="hero-metric-label">BRAIN</span>
+                <span class="hero-metric-value" id="heroModelLabel">ready</span>
+              </div>
+              <div class="hero-metric">
+                <span class="hero-metric-label">WORKSPACE</span>
+                <span class="hero-metric-value hero-metric-path" id="heroProjectLabel" title="">workspace</span>
+              </div>
+              <div class="hero-metric">
+                <span class="hero-metric-label">FLEET</span>
+                <span class="hero-metric-value" id="heroFleetLabel">standby</span>
+              </div>
+              <div class="hero-metric">
+                <span class="hero-metric-label">AUTONOMY</span>
+                <span class="hero-metric-value" id="heroAutonomyLabel">L1 · Supervised</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="suggestions-head">
+            <span class="suggestions-kicker">START A MISSION</span>
+            <span class="suggestions-hint"><kbd>1</kbd>–<kbd>4</kbd> quick start</span>
+          </div>
+          <div class="prompt-suggestions">
+            <button class="prompt-chip" data-prompt="List all project files and recent commits in this workspace" aria-keyshortcuts="1">
+              <span class="suggestion-icon"><svg class="icon-sm"><use href="#icon-terminal"></use></svg></span>
+              <span class="suggestion-text">
+                <strong>Project overview</strong>
+                <span>List files and recent git commits</span>
+              </span>
+              <kbd class="suggestion-key">1</kbd>
+            </button>
+            <button class="prompt-chip" data-prompt="Audit this codebase for potential security vulnerabilities and race conditions" aria-keyshortcuts="2">
+              <span class="suggestion-icon"><svg class="icon-sm"><use href="#icon-shield"></use></svg></span>
+              <span class="suggestion-text">
+                <strong>Security audit</strong>
+                <span>Review for vulnerabilities and races</span>
+              </span>
+              <kbd class="suggestion-key">2</kbd>
+            </button>
+            <button class="prompt-chip" data-prompt="Check active agent fleet status and report running tasks" aria-keyshortcuts="3">
+              <span class="suggestion-icon"><svg class="icon-sm"><use href="#icon-fleet"></use></svg></span>
+              <span class="suggestion-text">
+                <strong>Agent fleet</strong>
+                <span>See what supervised agents are doing</span>
+              </span>
+              <kbd class="suggestion-key">3</kbd>
+            </button>
+            <button class="prompt-chip" data-prompt="Inspect open windows and capture desktop screenshot" aria-keyshortcuts="4">
+              <span class="suggestion-icon"><svg class="icon-sm"><use href="#icon-screen"></use></svg></span>
+              <span class="suggestion-text">
+                <strong>Computer use</strong>
+                <span>Inspect windows and capture the screen</span>
+              </span>
+              <kbd class="suggestion-key">4</kbd>
+            </button>
+          </div>
+
+          <div class="hero-recent" id="heroRecent" hidden>
+            <div class="hero-recent-head">
+              <span class="suggestions-kicker">RESUME</span>
+              <span class="suggestions-hint">recent conversations</span>
+            </div>
+            <div class="hero-recent-list" id="heroRecentList"></div>
+          </div>
+        </div>
+
+        <div class="messages-list" id="messagesList" style="display: none;" role="log" aria-live="polite" aria-relevant="additions" aria-busy="false"></div>
+        <button class="scroll-bottom-btn" id="btnScrollBottom" type="button" title="Jump to latest" aria-label="Jump to latest messages" hidden>
+          <svg class="icon-sm" aria-hidden="true"><use href="#icon-arrow-down"></use></svg>
+          <span>Latest</span>
+        </button>
+      </section>
+
+      <footer class="composer-container">
+        <div class="composer-stack">
+          <div class="composer-card" id="composerCard">
+            <div class="slash-menu" id="slashMenu" hidden>
+              <div class="slash-menu-head">
+                <span class="slash-menu-title">COMMANDS</span>
+                <span class="slash-menu-hint"><kbd>&uarr;</kbd><kbd>&darr;</kbd> navigate &middot; <kbd>Enter</kbd> run &middot; <kbd>Tab</kbd> complete</span>
+              </div>
+              <div class="slash-menu-list" id="slashMenuList" role="listbox" aria-label="Slash commands"></div>
+              <div class="slash-menu-foot">
+                <span id="slashMenuHint">Commands run locally and never reach the model.</span>
+                <button type="button" class="slash-menu-all" id="btnSlashHelp" tabindex="-1">All commands <kbd>/help</kbd></button>
+              </div>
+            </div>
+
+            <div class="mention-menu" id="mentionMenu" hidden role="listbox" aria-label="Workspace files"></div>
+
+            <div class="turn-activity" id="turnActivity" hidden role="status" aria-live="polite">
+              <span class="turn-spinner" aria-hidden="true"></span>
+              <span class="turn-activity-label" id="turnActivityLabel">ALFRED is working</span>
+              <span class="turn-activity-tool" id="turnActivityTool"></span>
+              <span class="turn-activity-time" id="turnActivityTime">0s</span>
+              <button type="button" class="turn-stop" id="btnStopTurn">Stop</button>
+            </div>
+
+            <div class="composer-queue" id="composerQueue" hidden aria-live="polite"></div>
+            <div class="composer-attachments" id="composerAttachments" hidden></div>
+
+            <textarea
+              id="chatInput"
+              class="composer-textarea"
+              placeholder="Ask ALFRED anything…"
+              rows="1"
+              aria-label="Message ALFRED. Type / for commands."
+              aria-autocomplete="list"
+              aria-haspopup="listbox"
+              aria-controls="slashMenu"
+              aria-expanded="false"
+            ></textarea>
+
+            <div class="voice-strip" id="voiceStrip" aria-live="polite" hidden>
+              <span class="voice-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              <span class="voice-label">Listening… I’ll send it when you pause.</span>
+              <button type="button" class="voice-stop" id="btnVoiceStop">Stop</button>
+            </div>
+
+            <div class="composer-toolbar">
+              <div class="toolbar-left">
+                <div class="composer-add-wrap">
+                  <button type="button" class="composer-add" id="btnComposerActions" title="Add context or open a tool" aria-label="Add context or open a tool" aria-haspopup="menu" aria-expanded="false">
+                    <svg class="icon-sm" aria-hidden="true"><use href="#icon-plus"></use></svg>
+                  </button>
+                  <div class="composer-actions-menu" id="composerActionsMenu" role="menu" aria-label="Composer actions" hidden>
+                    <div class="composer-menu-head">
+                      <span>ADD CONTEXT</span>
+                      <span class="composer-menu-hint">local to this workspace</span>
+                    </div>
+                    <button type="button" role="menuitem" data-action="attach">
+                      <svg class="icon-xs" aria-hidden="true"><use href="#icon-paperclip"></use></svg>
+                      <span class="composer-menu-copy"><strong>Attach a file</strong><small>Paste its text into this request</small></span>
+                      <span class="composer-menu-key">Ctrl+O</span>
+                    </button>
+                    <button type="button" role="menuitem" data-action="attach-diff">
+                      <svg class="icon-xs" aria-hidden="true"><use href="#icon-diff"></use></svg>
+                      <span class="composer-menu-copy"><strong>Attach working diff</strong><small>Include staged and unstaged changes</small></span>
+                    </button>
+                    <button type="button" role="menuitem" data-action="palette">
+                      <svg class="icon-xs" aria-hidden="true"><use href="#icon-search"></use></svg>
+                      <span class="composer-menu-copy"><strong>Search commands &amp; apps</strong><small>Command palette and app index</small></span>
+                      <span class="composer-menu-key">Ctrl+K</span>
+                    </button>
+                    <div class="composer-menu-sep" role="separator"></div>
+                    <div class="composer-menu-head">
+                      <span>WORKBENCH</span>
+                    </div>
+                    <button type="button" role="menuitem" data-action="agents">
+                      <svg class="icon-xs" aria-hidden="true"><use href="#icon-fleet"></use></svg>
+                      <span class="composer-menu-copy"><strong>Agent fleet</strong><small>Persistent panes and supervised jobs</small></span>
+                      <span class="composer-menu-key">Ctrl+J</span>
+                    </button>
+                    <button type="button" role="menuitem" data-action="screen">
+                      <svg class="icon-xs" aria-hidden="true"><use href="#icon-screen"></use></svg>
+                      <span class="composer-menu-copy"><strong>Screen capture</strong><small>Inspect this desktop explicitly</small></span>
+                    </button>
+                    <button type="button" role="menuitem" data-action="diff">
+                      <svg class="icon-xs" aria-hidden="true"><use href="#icon-diff"></use></svg>
+                      <span class="composer-menu-copy"><strong>Working changes</strong><small>Live git diff for this workspace</small></span>
+                    </button>
+                    <button type="button" role="menuitem" data-action="settings">
+                      <svg class="icon-xs" aria-hidden="true"><use href="#icon-settings"></use></svg>
+                      <span class="composer-menu-copy"><strong>Settings</strong><small>Density, tools, motion, and dock</small></span>
+                      <span class="composer-menu-key">Ctrl+,</span>
+                    </button>
+                  </div>
+                </div>
+                <div class="composer-pill" id="pillHarness" title="Active harness">
+                  <span class="status-indicator-dot dot-online"></span>
+                  <span class="pill-val" id="pillHarnessName">ALFRED</span>
+                </div>
+                <button class="composer-pill pill-brain" id="btnBrainPicker" title="Switch brain / model (Ctrl+M)" aria-label="Switch brain or model" aria-haspopup="dialog">
+                  <svg class="icon-xs pill-brain-icon" aria-hidden="true"><use href="#icon-brain"></use></svg>
+                  <span class="status-indicator-dot dot-online" id="pillBrainDot"></span>
+                  <span class="pill-val" id="pillModel">·</span>
+                  <svg class="icon-xs pill-chevron" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
+                </button>
+                <button class="composer-pill pill-autonomy" id="pillAutonomy" type="button" title="Autonomy policy" aria-haspopup="menu" aria-expanded="false">
+                  <span class="pill-label" id="autonomyLevel">L1</span>
+                  <span class="pill-val" id="autonomyLabel">Supervised</span>
+                  <svg class="icon-xs pill-chevron" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
+                </button>
+              </div>
+
+              <div class="toolbar-right">
+                <span class="context-meter" id="contextMeter" title="Approximate conversation context">
+                  <svg class="context-ring" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle class="context-ring-track" cx="12" cy="12" r="9"></circle>
+                    <circle class="context-ring-fill" id="contextRing" cx="12" cy="12" r="9"></circle>
+                  </svg>
+                  <span class="token-count" id="tokenCounter">0 / 200k</span>
+                </span>
+                <button class="btn-mic" id="btnMic" title="Talk to ALFRED (Ctrl+Shift+M)" aria-label="Talk to ALFRED" aria-pressed="false">
+                  <svg class="icon-send" aria-hidden="true"><use href="#icon-mic"></use></svg>
+                </button>
+                <button class="btn-send" id="btnSend" title="Send message (Enter)" aria-label="Send message">
+                  <svg class="icon-send" aria-hidden="true"><use href="#icon-send"></use></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="composer-popover autonomy-menu" id="autonomyMenu" role="menu" aria-label="Autonomy policy" hidden>
+              <div class="composer-menu-head">
+                <span>AUTONOMY POLICY</span>
+                <span class="composer-menu-hint">persists to config.toml</span>
+              </div>
+              <div id="autonomyOptions"></div>
+            </div>
+          </div>
+
+          <div class="composer-statusline">
+            <div class="statusline-left">
+              <span class="statusline-item" id="statusWorkspace">
+                <svg class="icon-xs" aria-hidden="true"><use href="#icon-folder"></use></svg>
+                <span>ALFRED</span>
+              </span>
+              <span class="statusline-sep" aria-hidden="true">/</span>
+              <span class="statusline-item" id="statusBranch">
+                <svg class="icon-xs" aria-hidden="true"><use href="#icon-git-branch"></use></svg>
+                <span>main</span>
+              </span>
+              <span class="statusline-sep" aria-hidden="true">·</span>
+              <span class="statusline-item statusline-muted" id="statusSessions">0 sessions</span>
+              <span class="statusline-sep" aria-hidden="true">·</span>
+              <span class="statusline-item statusline-muted" id="statusAgents">0 agents</span>
+            </div>
+            <p class="composer-hint"><kbd>Enter</kbd> send <span>·</span> <kbd>Shift+Enter</kbd> new line <span>·</span> <kbd>/</kbd> commands <span>·</span> <kbd>Ctrl+Shift+M</kbd> talk</p>
+          </div>
+        </div>
+        <input type="file" id="composerFileInput" multiple hidden accept=".txt,.md,.markdown,.json,.jsonl,.rs,.js,.ts,.tsx,.jsx,.css,.html,.toml,.yaml,.yml,.py,.ps1,.sh,.sql,.csv,.log,.env,.gitignore">
+      </footer>
+    </main>
+
+    <!-- ── Command drawer ──────────────────────────────────────── -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+    <div class="drawer-backdrop" id="drawerBackdrop"></div>
+    <aside class="drawer-panel" id="drawerPanel" role="dialog" aria-modal="true" aria-label="Command panel" aria-hidden="true" inert>
+      <div class="dock-resizer" id="dockResizer" title="Drag to resize the workbench dock" aria-hidden="true"></div>
+      <div class="drawer-tabs" role="tablist" aria-label="Command panel tabs">
+        <button class="drawer-tab active" data-tab="fleet" id="tabFleet" role="tab" aria-selected="true" aria-controls="paneFleet">
+          <svg class="icon-xs" aria-hidden="true"><use href="#icon-fleet"></use></svg>
+          <span>Fleet</span>
+          <span class="tab-badge" id="drawerFleetBadge">0</span>
+        </button>
+        <button class="drawer-tab" data-tab="screen" id="tabScreen" role="tab" aria-selected="false" aria-controls="paneScreen" tabindex="-1">
+          <svg class="icon-xs" aria-hidden="true"><use href="#icon-screen"></use></svg>
+          <span>Screen</span>
+        </button>
+        <button class="drawer-tab" data-tab="diff" id="tabDiff" role="tab" aria-selected="false" aria-controls="paneDiff" tabindex="-1">
+          <svg class="icon-xs" aria-hidden="true"><use href="#icon-diff"></use></svg>
+          <span>Diff</span>
+        </button>
+        <div class="drawer-header-actions">
+          <button class="btn-text-subtle drawer-wide-btn" id="btnDrawerWide" type="button" title="Toggle wide split view" aria-pressed="false">Wide</button>
+          <button class="icon-btn drawer-close" id="btnCloseDrawer" title="Close panel" aria-label="Close command panel">
+            <svg class="icon-sm" aria-hidden="true"><use href="#icon-x"></use></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Fleet -->
+      <div class="drawer-content tab-pane active" id="paneFleet" role="tabpanel" aria-labelledby="tabFleet">
+        <div class="pane-header">
+          <span class="pane-title">Agent panes</span>
+          <button class="btn-text-subtle" id="btnRefreshAgents" type="button">Refresh</button>
+        </div>
+
+        <div class="agent-rollup" id="agentRollup" role="status" aria-live="polite">
+          <span class="agent-rollup-text">No persistent agents yet.</span>
+        </div>
+
+        <form class="agent-spawn-form" id="agentSpawnForm" autocomplete="off">
+          <div class="agent-spawn-row">
+            <label class="sr-only" for="agentKindSelect">Agent kind</label>
+            <select id="agentKindSelect" class="agent-select" aria-label="Agent kind">
+              <option value="claude">claude</option>
+              <option value="codex">codex</option>
+              <option value="hermes">hermes</option>
+              <option value="opencode">opencode</option>
+              <option value="shell">shell (raw pane)</option>
+              <option value="agy">agy</option>
+              <option value="copilot">copilot</option>
+              <option value="gemini">gemini</option>
+              <option value="cursor-agent">cursor-agent</option>
+              <option value="grok">grok</option>
+              <option value="qwen">qwen</option>
+              <option value="aider">aider</option>
+            </select>
+            <label class="sr-only" for="agentNameInput">Agent name</label>
+            <input id="agentNameInput" class="agent-input" type="text" placeholder="name (optional)" autocomplete="off" spellcheck="false">
+            <button class="btn-subtle agent-start-btn" id="btnSpawnAgent" type="submit">Start</button>
+          </div>
+          <div class="agent-spawn-row">
+            <label class="sr-only" for="agentCwdInput">Working directory</label>
+            <input id="agentCwdInput" class="agent-input agent-cwd" type="text" placeholder="working directory (default: project root)" autocomplete="off" spellcheck="false">
+          </div>
+        </form>
+
+        <div id="agentCardsList" class="agent-card-list" aria-busy="false"></div>
+
+        <section class="agent-detail" id="agentDetailSection" aria-label="Agent pane detail" hidden>
+          <div class="agent-detail-head">
+            <div class="agent-detail-title-group">
+              <span class="status-indicator-dot dot-idle" id="agentDetailDot"></span>
+              <span class="agent-detail-title" id="agentDetailTitle">agent</span>
+              <span class="agent-chip state-idle" id="agentDetailState">idle</span>
+            </div>
+            <div class="agent-detail-actions">
+              <button class="btn-text-subtle" id="btnAgentDirectMode" type="button" title="Send keystrokes directly while pane is focused" aria-pressed="false">Type direct</button>
+              <button class="btn-text-subtle" id="btnAgentSeen" data-agent-action="seen" type="button">Seen</button>
+              <button class="btn-text-subtle" id="btnAgentStop" data-agent-action="stop" type="button">Stop</button>
+              <button class="btn-text-subtle" id="btnAgentResume" data-agent-action="resume" type="button">Resume</button>
+              <button class="icon-btn" id="btnCloseAgentDetail" title="Close pane view" aria-label="Close agent pane view">
+                <svg class="icon-xs" aria-hidden="true"><use href="#icon-x"></use></svg>
+              </button>
+            </div>
+          </div>
+          <pre class="terminal-view agent-screen" id="agentScreenView" tabindex="0" aria-label="Agent terminal screen"></pre>
+          <div class="agent-key-row" id="agentKeyRow" role="group" aria-label="Send key to agent">
+            <button class="agent-key" type="button" data-key="enter">Enter</button>
+            <button class="agent-key" type="button" data-key="esc">Esc</button>
+            <button class="agent-key" type="button" data-key="tab">Tab</button>
+            <button class="agent-key" type="button" data-key="up">↑</button>
+            <button class="agent-key" type="button" data-key="down">↓</button>
+            <button class="agent-key" type="button" data-key="y">y</button>
+            <button class="agent-key" type="button" data-key="n">n</button>
+            <button class="agent-key" type="button" data-key="ctrl+c">Ctrl+C</button>
+            <button class="agent-key" type="button" data-key="ctrl+d">Ctrl+D</button>
+            <button class="agent-key" type="button" data-key="ctrl+l">Clear</button>
+          </div>
+          <div class="agent-prompt-bar">
+            <label class="sr-only" for="agentPromptInput">Prompt the selected agent</label>
+            <input type="text" id="agentPromptInput" class="agent-prompt-input" placeholder="Prompt this agent…" autocomplete="off">
+            <button class="btn-subtle" id="btnAgentPrompt" type="button">Send</button>
+          </div>
+        </section>
+
+        <div class="pane-header fleet-jobs-header">
+          <span class="pane-title">Supervised jobs</span>
+          <button class="btn-text-subtle" id="btnPruneDrawer" type="button" disabled>Prune finished</button>
+        </div>
+        <div class="fleet-job-list">
+          <div id="fleetCardsList" aria-busy="false"></div>
+        </div>
+
+        <div class="job-terminal-section" id="jobTerminalSection" style="display: none;">
+          <div id="terminalContainer">
+            <div class="terminal-bar">
+              <span class="term-title" id="termJobTitle">Job logs</span>
+              <button class="icon-btn" id="btnCloseLogs" title="Close logs" aria-label="Close job logs">
+                <svg class="icon-xs" aria-hidden="true"><use href="#icon-x"></use></svg>
+              </button>
+            </div>
+            <pre class="terminal-view" id="terminalView" aria-label="Job log output"></pre>
+          </div>
+          <div class="terminal-stdin-bar" id="termStdinBar" style="display: none;">
+            <div id="urgentStdinBanner"></div>
+            <input type="text" id="termStdinInput" placeholder="Send input to blocked job…" aria-label="Send input to blocked job">
+            <button class="btn-subtle" id="btnSendStdin" type="button">Send</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Screen -->
+      <div class="drawer-content tab-pane" id="paneScreen" role="tabpanel" aria-labelledby="tabScreen">
+        <div class="screen-controls">
+          <select id="screenWindowSelect" class="screen-select" aria-label="Capture target">
+            <option value="">Entire desktop</option>
+          </select>
+          <button class="btn-subtle capture-toggle" id="btnToggleCapture" type="button">Start capture</button>
+          <button class="btn-emergency-stop" id="btnEmergencyStop" title="Stop all supervised agents" aria-label="Stop all supervised agents">
+            <svg class="icon-xs" aria-hidden="true"><use href="#icon-stop"></use></svg>
+            <span>Stop all</span>
+          </button>
+        </div>
+        <div class="capture-indicator" id="screenCaptureState" role="status" aria-live="polite">
+          <span class="status-indicator-dot dot-idle"></span>
+          <span>Capture idle — start explicitly to preview this desktop.</span>
+        </div>
+        <div class="screen-canvas-wrap">
+          <img id="screenPreviewImg" class="screen-preview-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Screen capture preview" hidden>
+          <div class="screen-loading" id="screenLoading">Preview off: start capture to view this desktop.</div>
+        </div>
+        <div class="screen-audit-log" id="screenAuditLog">
+          <div class="audit-item">Ready for computer-use tasks. Explicit approval required.</div>
+        </div>
+      </div>
+
+      <!-- Diff -->
+      <div class="drawer-content tab-pane" id="paneDiff" role="tabpanel" aria-labelledby="tabDiff">
+        <div class="diff-toolbar">
+          <div class="diff-toolbar-left">
+            <span class="diff-branch" id="diffBranch">
+              <svg class="icon-xs" aria-hidden="true"><use href="#icon-git-branch"></use></svg>
+              <span>main</span>
+            </span>
+            <span class="diff-summary" id="diffSummary">Working tree</span>
+          </div>
+          <div class="diff-toolbar-right">
+            <button class="btn-text-subtle" id="btnReviewDiff" type="button" title="Ask ALFRED to review working changes">Review</button>
+            <button class="icon-btn diff-refresh" id="btnRefreshDiff" title="Refresh working changes" aria-label="Refresh working changes">
+              <svg class="icon-xs" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+            </button>
+          </div>
+        </div>
+        <div class="diff-filter-bar" id="diffFilterBar" hidden></div>
+        <div class="diff-files" id="diffFileList"></div>
+        <div class="diff-viewer" id="diffViewer">
+          <div class="empty-diff-msg">Loading working changes…</div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Hidden legacy mount points (kept for API/UI compatibility) -->
+  <div id="dispatchModal" style="display: none;"></div>
+
+  <!-- Command palette -->
+  <dialog class="command-palette-modal" id="paletteModal" aria-label="Command palette">
+    <div class="palette-box">
+      <div class="palette-search">
+        <svg class="icon-sm" aria-hidden="true"><use href="#icon-search"></use></svg>
+        <input type="text" id="paletteInput" placeholder="Search commands, workspaces, or apps…" autofocus aria-label="Search commands and apps" aria-controls="paletteList">
+        <kbd class="kbd-subtle">Esc</kbd>
+      </div>
+      <div class="palette-list" id="paletteList" role="listbox" aria-label="Commands"></div>
+      <div class="palette-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+        <span><kbd>Enter</kbd> run</span>
+        <span><kbd>Esc</kbd> close</span>
+        <span class="palette-foot-spacer"></span>
+        <span>Commands run locally</span>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Brain & model picker (TUI-styled) -->
+  <dialog class="brain-modal" id="brainModal" aria-labelledby="brainTitle">
+    <div class="brain-box">
+      <header class="brain-head">
+        <span class="brain-prompt" aria-hidden="true">^v^</span>
+        <span class="brain-title" id="brainTitle">ALFRED // BRAIN</span>
+        <span class="brain-active" id="brainActiveLabel">-</span>
+        <button class="brain-close" id="btnCloseBrain" title="Close (Esc)" aria-label="Close brain picker">Esc</button>
+      </header>
+
+      <div class="brain-status" id="brainStatus" role="status" aria-live="polite"></div>
+
+      <div class="brain-grid">
+        <section class="brain-col brain-col-providers">
+          <div class="brain-col-title">PROVIDER <span class="brain-col-meta">Ctrl+P in TUI</span></div>
+          <div class="brain-list" id="brainProviderList" role="listbox" aria-label="Providers"></div>
+        </section>
+
+        <section class="brain-col">
+          <div class="brain-col-title">MODEL <span class="brain-col-meta" id="brainModelProvider">-</span></div>
+          <label class="brain-search">
+            <span class="brain-search-caret" aria-hidden="true">&gt;</span>
+            <input type="text" id="brainModelFilter" placeholder="type to filter · flash, sonnet, opus…" autocomplete="off" spellcheck="false" aria-label="Filter models">
+          </label>
+          <div class="brain-list" id="brainModelList" role="listbox" aria-label="Models"></div>
+        </section>
+      </div>
+
+      <footer class="brain-foot">
+        <span><kbd>↑↓</kbd> move</span>
+        <span><kbd>TAB</kbd> pane</span>
+        <span><kbd>ENTER</kbd> select</span>
+        <span><kbd>ESC</kbd> close</span>
+        <span class="brain-foot-spacer"></span>
+        <span class="brain-foot-note">selection persists to ~/.alfred/config.toml</span>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- Destructive action confirmation -->
+  <dialog class="confirm-modal" id="confirmModal" aria-labelledby="confirmTitle" aria-describedby="confirmDesc">
+    <div class="confirm-box">
+      <div class="confirm-head">
+        <span class="confirm-glyph" aria-hidden="true">!</span>
+        <h2 class="confirm-title" id="confirmTitle">Confirm action</h2>
+      </div>
+      <p class="confirm-desc" id="confirmDesc"></p>
+      <div class="confirm-actions">
+        <button class="btn-deny" id="btnConfirmCancel" type="button">Cancel</button>
+        <button class="btn-confirm" id="btnConfirmOk" type="button">Confirm</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Slash command reference -->
+  <dialog class="slash-help-modal" id="slashHelpModal" aria-labelledby="slashHelpTitle">
+    <div class="slash-help-box">
+      <header class="slash-help-head">
+        <div class="slash-help-title-wrap">
+          <span class="slash-help-kicker">ALFRED // COMMANDS</span>
+          <h2 class="slash-help-title" id="slashHelpTitle">Slash command reference</h2>
+        </div>
+        <button class="slash-help-close" id="btnCloseSlashHelp" type="button" title="Close (Esc)" aria-label="Close command reference">Esc</button>
+      </header>
+      <p class="slash-help-intro">Type <code>/</code> in the composer to search commands. Commands run against this window and never reach the model. Use <code>//</code> to send a literal message that starts with a slash.</p>
+      <div class="slash-help-list" id="slashHelpList"></div>
+      <footer class="slash-help-foot">
+        <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> navigate</span>
+        <span><kbd>Enter</kbd> run</span>
+        <span><kbd>Tab</kbd> complete</span>
+        <span><kbd>Esc</kbd> close</span>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- Settings -->
+  <dialog class="settings-modal" id="settingsModal" aria-labelledby="settingsTitle">
+    <div class="settings-box">
+      <header class="settings-head">
+        <div class="settings-title-wrap">
+          <span class="settings-kicker">ALFRED // CONFIGURATION</span>
+          <h2 class="settings-title" id="settingsTitle">Command center settings</h2>
+        </div>
+        <button class="slash-help-close" id="btnCloseSettings" type="button" title="Close (Esc)" aria-label="Close settings">Esc</button>
+      </header>
+      <p class="settings-intro">Interface preferences are stored on this laptop. Brain, autonomy, and workspace state remain in <code>~/.alfred</code>.</p>
+
+      <div class="settings-grid">
+        <section class="settings-section">
+          <div class="settings-section-title">APPEARANCE</div>
+
+          <div class="settings-row">
+            <div class="settings-copy">
+              <strong>Density</strong>
+              <span>Compact tightens lists, cards, and message spacing.</span>
+            </div>
+            <div class="segmented" role="radiogroup" aria-label="Interface density">
+              <button type="button" class="segmented-item" data-setting="density" data-value="comfortable" role="radio" aria-checked="true">Comfortable</button>
+              <button type="button" class="segmented-item" data-setting="density" data-value="compact" role="radio" aria-checked="false">Compact</button>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-copy">
+              <strong>Reduce motion</strong>
+              <span>Disable entrance, pulse, and dock transitions.</span>
+            </div>
+            <label class="setting-toggle">
+              <input type="checkbox" id="settingReduceMotion">
+              <span class="setting-track" aria-hidden="true"><span class="setting-thumb"></span></span>
+              <span class="sr-only">Reduce motion</span>
+            </label>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-copy">
+              <strong>Message timestamps</strong>
+              <span>Show relative timestamps beside each author.</span>
+            </div>
+            <label class="setting-toggle">
+              <input type="checkbox" id="settingTimestamps" checked>
+              <span class="setting-track" aria-hidden="true"><span class="setting-thumb"></span></span>
+              <span class="sr-only">Show message timestamps</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-section-title">CONVERSATION</div>
+
+          <div class="settings-row">
+            <div class="settings-copy">
+              <strong>Show tool calls</strong>
+              <span>Keep every tool action visible; failed calls always surface.</span>
+            </div>
+            <label class="setting-toggle">
+              <input type="checkbox" id="settingShowTools">
+              <span class="setting-track" aria-hidden="true"><span class="setting-thumb"></span></span>
+              <span class="sr-only">Show tool calls</span>
+            </label>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-copy">
+              <strong>Open workbench on launch</strong>
+              <span>Start with Fleet, Screen, and Diff docked beside chat.</span>
+            </div>
+            <label class="setting-toggle">
+              <input type="checkbox" id="settingAutoDock">
+              <span class="setting-track" aria-hidden="true"><span class="setting-thumb"></span></span>
+              <span class="sr-only">Open workbench on launch</span>
+            </label>
+          </div>
+
+          <div class="settings-row">
+            <div class="settings-copy">
+              <strong>Default dock tab</strong>
+              <span>What the workbench opens to first.</span>
+            </div>
+            <div class="segmented" role="radiogroup" aria-label="Default dock tab">
+              <button type="button" class="segmented-item" data-setting="dockTab" data-value="fleet" role="radio" aria-checked="true">Fleet</button>
+              <button type="button" class="segmented-item" data-setting="dockTab" data-value="diff" role="radio" aria-checked="false">Diff</button>
+              <button type="button" class="segmented-item" data-setting="dockTab" data-value="screen" role="radio" aria-checked="false">Screen</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="settings-foot">
+        <span class="settings-note">ALFRED respects your operating system’s reduced-motion preference automatically.</span>
+        <button type="button" class="btn-text-subtle" id="btnResetSettings">Reset defaults</button>
+        <button type="button" class="btn-subtle settings-done" id="btnSettingsDone">Done</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- Transient notifications -->
+  <div class="toast-stack" id="toastStack" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+[package]
+name = "alfred"
+version = "2.0.0"
+edition = "2021"
+description = "ALFRED — a personal AI butler living on your machine (Batman-grade)."
+
+[lib]
+name = "alfred_gui"
+path = "src/gui/mod.rs"
+
+[[bin]]
+name = "alfred"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+dirs = "5"
+chrono = "0.4"
+regex = "1"
+reqwest = { version = "0.12", features = ["blocking", "json", "native-tls"] }
+rustyline = "14"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = "1"
+crc32fast = "1"
+imap = "2.4.1"
+native-tls = "0.2"
+mailparse = "0.15"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "native-tls"] }
+arboard = "3"
+sysinfo = "0.31"
+which = "6"
+open = "5"
+base64 = "0.22"
+enable-ansi-support = "0.2"
+wait-timeout = "0.2"
+ratatui = "0.29"
+crossterm = "0.28"
+unicode-width = "0.2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+axum = { version = "0.7", features = ["ws"] }
+futures-util = "0.3.34"
+
+# Persistent agent panes: a real ConPTY/Unix PTY per agent, plus a terminal
+# parser so state detection can read the bottom of the live screen. The PTY
+# crate is vendored from wezterm's portable-pty with herdr's Windows hardening
+# patches (see vendor/portable-pty.patches.md).
+portable-pty = { path = "vendor/portable-pty" }
+vt100 = { path = "vendor/vt100" }
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.59"
+features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_HiDpi",
+    "Win32_Graphics_Dwm",
+    "Win32_System_Threading",
+    "Win32_System_ProcessStatus",
+    "Win32_System_StationsAndDesktops",
+]
+
+
+[profile.release]
+opt-level = 2
+lto = false
+
+[dev-dependencies]
+futures-util = "0.3.34"
+tokio-tungstenite = "0.30.0"
