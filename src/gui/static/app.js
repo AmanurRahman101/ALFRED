@@ -199,9 +199,49 @@ class AlfredApp {
     });
 
     // Harness switcher
-    document.getElementById('btnHarnessMenu')?.addEventListener('click', (e) => {
+    const btnHarnessMenu = document.getElementById('btnHarnessMenu');
+    const harnessMenu = document.getElementById('harnessMenu');
+    btnHarnessMenu?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.toggleHarnessMenu();
+      const open = this.toggleHarnessMenu();
+      if (open && e.detail === 0) {
+        const items = Array.from(harnessMenu?.querySelectorAll('.rail-item[data-harness]') || []);
+        const target = items.find(i => i.classList.contains('active')) || items[0];
+        target?.focus({ preventScroll: true });
+      }
+    });
+    btnHarnessMenu?.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!harnessMenu?.classList.contains('open')) this.toggleHarnessMenu();
+        const items = Array.from(harnessMenu?.querySelectorAll('.rail-item[data-harness]') || []);
+        const target = e.key === 'ArrowUp' ? items[items.length - 1] : (items.find(i => i.classList.contains('active')) || items[0]);
+        target?.focus({ preventScroll: true });
+      }
+    });
+    harnessMenu?.addEventListener('keydown', (e) => {
+      const items = Array.from(harnessMenu.querySelectorAll('.rail-item[data-harness]'));
+      if (items.length === 0) return;
+      const idx = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        items[(idx + 1 + items.length) % items.length].focus({ preventScroll: true });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        items[(idx - 1 + items.length) % items.length].focus({ preventScroll: true });
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0].focus({ preventScroll: true });
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1].focus({ preventScroll: true });
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeHarnessMenu({ restoreFocus: true });
+      } else if (e.key === 'Tab') {
+        this.closeHarnessMenu();
+      }
     });
     document.addEventListener('click', (e) => {
       if (!e.target.closest('#harnessSwitcher')) this.closeHarnessMenu();
@@ -224,9 +264,9 @@ class AlfredApp {
 
     const railItems = document.querySelectorAll('.rail-item[data-harness]');
     railItems.forEach(item => {
-      item.addEventListener('click', () => {
+      item.addEventListener('click', (e) => {
         const harness = item.dataset.harness;
-        this.closeHarnessMenu();
+        this.closeHarnessMenu({ restoreFocus: e.detail === 0 });
         this.switchHarness(harness);
       });
     });
@@ -676,6 +716,10 @@ class AlfredApp {
         }
         if (document.getElementById('composerActionsMenu')?.hidden === false) {
           this.closeComposerActions();
+          return;
+        }
+        if (document.getElementById('harnessMenu')?.classList.contains('open')) {
+          this.closeHarnessMenu({ restoreFocus: true });
           return;
         }
         if (!dialogOpen) {
@@ -1322,7 +1366,7 @@ class AlfredApp {
   }
 
   harnessLogoId(id) {
-    const known = new Set(['alfred', 'agy', 'claude', 'codex', 'cursor', 'hermes', 'opencode', 'nlip']);
+    const known = new Set(['alfred', 'agy', 'claude', 'codex', 'cursor', 'hermes', 'opencode']);
     return known.has(String(id)) ? `logo-${id}` : 'logo-alfred';
   }
 
@@ -1357,7 +1401,9 @@ class AlfredApp {
     this.setStreamingState(false);
 
     document.querySelectorAll('.rail-item[data-harness]').forEach(item => {
-      item.classList.toggle('active', item.dataset.harness === harnessId);
+      const active = item.dataset.harness === harnessId;
+      item.classList.toggle('active', active);
+      item.setAttribute('aria-checked', active ? 'true' : 'false');
     });
 
     const pillHarnessName = document.getElementById('pillHarnessName');
@@ -2471,12 +2517,6 @@ class AlfredApp {
       return;
     }
     if (this.state.isCreatingChat) return;
-
-    // Route directly over ECMA-430 NLIP when the NLIP Universal harness is selected.
-    if (this.state.activeHarness === 'nlip') {
-      await this.sendNlipStageMessage(text, input, isDirectOverride);
-      return;
-    }
 
     const draft = input ? input.value : '';
 
@@ -4732,14 +4772,21 @@ class AlfredApp {
   toggleHarnessMenu() {
     const menu = document.getElementById('harnessMenu');
     const btn = document.getElementById('btnHarnessMenu');
-    if (!menu) return;
+    if (!menu) return false;
     const isOpen = menu.classList.toggle('open');
     btn?.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    return isOpen;
   }
 
-  closeHarnessMenu() {
-    document.getElementById('harnessMenu')?.classList.remove('open');
-    document.getElementById('btnHarnessMenu')?.setAttribute('aria-expanded', 'false');
+  closeHarnessMenu({ restoreFocus = false } = {}) {
+    const menu = document.getElementById('harnessMenu');
+    const btn = document.getElementById('btnHarnessMenu');
+    const hadFocus = menu?.contains(document.activeElement);
+    menu?.classList.remove('open');
+    btn?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus || hadFocus) {
+      btn?.focus({ preventScroll: true });
+    }
   }
 
   switchDrawerTab(tabName) {
@@ -6343,7 +6390,6 @@ class AlfredApp {
         { id: 'codex', name: 'Codex' },
         { id: 'cursor', name: 'Cursor' },
         { id: 'opencode', name: 'OpenCode' },
-        { id: 'nlip', name: 'NLIP Universal (ECMA-430)' },
       ])
       .filter(h => h.installed !== false || h.id === 'alfred')
       .map(h => ({
@@ -7885,73 +7931,6 @@ class AlfredApp {
   // Universal NLIP Client Workbench (ECMA-430 / NDSS SafeOSE Area 01)
   // -------------------------------------------------------------------------
 
-  async sendNlipStageMessage(text, input, isDirectOverride) {
-    if (!isDirectOverride && input) {
-      input.value = '';
-      input.style.height = 'auto';
-    }
-    const agent_id = this.state.nlipSelectedAgentId || 'alfred-nlip-coordinator';
-    const emptyState = document.getElementById('emptyState');
-    const messagesList = document.getElementById('messagesList');
-    if (emptyState) emptyState.style.display = 'none';
-    if (messagesList) messagesList.style.display = 'flex';
-
-    const stamp = Date.now();
-    const now = Math.floor(stamp / 1000);
-    this.appendMessageCard({
-      id: `nlip-user-${stamp}`,
-      role: 'user',
-      content: text,
-      timestamp: now,
-    });
-
-    let format = 'text';
-    let subformat = 'english';
-    let content = text;
-    if (text.startsWith('{') && text.endsWith('}')) {
-      try {
-        content = JSON.parse(text);
-        format = 'structured';
-        subformat = 'json';
-      } catch (_) {
-        /* keep text format */
-      }
-    }
-
-    try {
-      const res = await this.api('/api/nlip/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ agent_id, format, subformat, content }),
-      });
-      const data = await res.json();
-      const ex = data.exchange;
-      const respEnv = ex?.response_envelope || {};
-      const bodyStr =
-        typeof respEnv.content === 'string'
-          ? respEnv.content
-          : JSON.stringify(respEnv.content, null, 2);
-      const replyMarkdown = `${bodyStr}\n\n\`\`\`json\n// ECMA-430 Envelope (${ex?.consent_decision}, token: ${ex?.conversation_token || 'none'})\n${JSON.stringify(respEnv, null, 2)}\n\`\`\``;
-      this.appendMessageCard({
-        id: `nlip-asst-${Date.now()}`,
-        role: 'assistant',
-        content: replyMarkdown,
-        timestamp: Math.floor(Date.now() / 1000),
-      });
-      this.scrollToBottom(true);
-      await this.loadNlipHub();
-      await this.loadSessionsForHarness('nlip');
-    } catch (e) {
-      this.appendMessageCard({
-        id: `nlip-err-${Date.now()}`,
-        role: 'assistant',
-        content: `NLIP policy / delivery error: ${e.message}`,
-        timestamp: Math.floor(Date.now() / 1000),
-      });
-      this.toast(e.message, 'error', 3400);
-    }
-  }
-
   async loadNlipHub() {
     const epChip = document.getElementById('nlipServerEndpoint');
     if (epChip && window.location?.origin) {
@@ -8212,9 +8191,6 @@ class AlfredApp {
       }
       this.toast(`ECMA-430 message sent (${data.exchange?.latency_ms ?? 0}ms)`, 'success', 2200);
       await this.loadNlipHub();
-      if (this.state.activeHarness === 'nlip') {
-        await this.loadSessionsForHarness('nlip');
-      }
     } catch (e) {
       this.toast(e.message, 'error', 3600);
       await this.loadNlipHub();
@@ -8241,9 +8217,6 @@ class AlfredApp {
       }
       this.toast(data.delegation?.summary || 'Multi-agent NLIP delegation completed.', 'success', 3400);
       await this.loadNlipHub();
-      if (this.state.activeHarness === 'nlip') {
-        await this.loadSessionsForHarness('nlip');
-      }
     } catch (e) {
       this.toast(`Federation demo failed: ${e.message}`, 'error', 3600);
     }

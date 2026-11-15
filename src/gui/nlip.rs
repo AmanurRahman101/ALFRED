@@ -7,8 +7,7 @@
 //! - Enforces explicit per-agent user consent, privacy gates, schema validation, and token attenuation
 //! - Bridges arbitrary external HTTP/HTTPS NLIP endpoints alongside built-in local harness agents
 
-use crate::harness::{HarnessCaps, HarnessInfo, SessionInfo, SessionTranscript, TranscriptMessage};
-use anyhow::Result;
+
 use axum::http::StatusCode;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -396,7 +395,6 @@ struct InternalHubState {
     exchanges: Vec<NlipExchangeRecord>,
     conversation_tokens: HashMap<String, String>,
     agent_tokens: HashMap<String, String>,
-    sessions: Vec<SessionTranscript>,
 }
 
 /// Central ECMA-430 NLIP Universal Agent Client & Server State Manager.
@@ -497,34 +495,6 @@ impl NlipHub {
             consents.insert(a.id.clone(), NlipConsentPolicy::default_for(&a.id));
         }
 
-        let seed_session = SessionTranscript {
-            session_id: "nlip-session-readiness".into(),
-            harness: "nlip".into(),
-            title: "ECMA-430 Universal Client & Boundary Audit".into(),
-            project_path: "alfred://nlip/federation".into(),
-            project_name: "NLIP Federation".into(),
-            status: "idle".into(),
-            updated_at: now,
-            resume_command: None,
-            messages: vec![
-                TranscriptMessage {
-                    role: "user".into(),
-                    content: "Probe connected ECMA-430 NLIP agents and verify capability + consent policies.".into(),
-                    timestamp: Some(now),
-                    tool_calls: vec!["nlip.discover".into(), "ecma430.validate".into()],
-                },
-                TranscriptMessage {
-                    role: "assistant".into(),
-                    content: "Universal NLIP client online (ECMA-430). Connected 3 local federated agents (`ALFRED NLIP Coordinator`, `SafeOSE Boundary & Policy Auditor`, `Polyglot Harness Bridge`) plus live HTTP endpoint `POST /nlip`. Privacy gate (`allow_location: false`) and token least-privilege (`allow_auth_token_forwarding: false`) are active.".into(),
-                    timestamp: Some(now),
-                    tool_calls: vec![
-                        "format:structured/capability".into(),
-                        "token:conversation".into(),
-                    ],
-                },
-            ],
-        };
-
         Self {
             state: Mutex::new(InternalHubState {
                 agents: builtin_agents,
@@ -532,7 +502,6 @@ impl NlipHub {
                 exchanges: Vec::new(),
                 conversation_tokens: HashMap::new(),
                 agent_tokens: HashMap::new(),
-                sessions: vec![seed_session],
             }),
             seq: AtomicU64::new(1),
         }
@@ -616,35 +585,6 @@ impl NlipHub {
     pub fn list_exchanges(&self) -> Vec<NlipExchangeRecord> {
         let guard = self.state.lock().unwrap();
         guard.exchanges.iter().rev().take(60).cloned().collect()
-    }
-
-    pub fn list_sessions(&self) -> Vec<SessionInfo> {
-        let guard = self.state.lock().unwrap();
-        guard
-            .sessions
-            .iter()
-            .map(|s| SessionInfo {
-                id: s.session_id.clone(),
-                harness: "nlip".into(),
-                surface: "nlip".into(),
-                project_path: s.project_path.clone(),
-                project_name: s.project_name.clone(),
-                title: s.title.clone(),
-                status: s.status.clone(),
-                pid: None,
-                updated_at: s.updated_at,
-            })
-            .collect()
-    }
-
-    pub fn read_session(&self, session_id: &str) -> Result<SessionTranscript> {
-        let guard = self.state.lock().unwrap();
-        guard
-            .sessions
-            .iter()
-            .find(|s| s.session_id == session_id)
-            .cloned()
-            .ok_or_else(|| anyhow::anyhow!("NLIP session '{}' not found", session_id))
     }
 
     /// Registers an external `http://` / `https://` or local NLIP agent and probes HTTP capabilities if reachable.
@@ -1215,65 +1155,6 @@ impl NlipHub {
             guard.exchanges.drain(0..overflow);
         }
 
-        // Mirror exchange into NLIP Harness sessions so unified Harness UI reflects live conversations.
-        let req_summary = format!(
-            "[{}/{}] {}",
-            prepared.request_envelope.format,
-            prepared.request_envelope.subformat,
-            truncate_display(&value_to_display_string(&prepared.request_envelope.content), 240)
-        );
-        let resp_summary = format!(
-            "[{}/{}] {}",
-            response_envelope.format,
-            response_envelope.subformat,
-            truncate_display(&value_to_display_string(&response_envelope.content), 360)
-        );
-
-        let user_msg = TranscriptMessage {
-            role: "user".into(),
-            content: req_summary,
-            timestamp: Some(now),
-            tool_calls: vec![
-                format!("agent:{}", prepared.agent.id),
-                format!("token:{}", final_conv),
-            ],
-        };
-        let asst_msg = TranscriptMessage {
-            role: "assistant".into(),
-            content: resp_summary,
-            timestamp: Some(now),
-            tool_calls: vec![
-                format!("consent:{}", ex.consent_decision),
-                format!("auth:{}", ex.auth_status),
-            ],
-        };
-
-        if let Some(sess) = guard
-            .sessions
-            .iter_mut()
-            .find(|s| s.session_id == prepared.session_id)
-        {
-            sess.updated_at = now;
-            sess.status = "idle".into();
-            sess.messages.push(user_msg);
-            sess.messages.push(asst_msg);
-        } else {
-            guard.sessions.push(SessionTranscript {
-                session_id: prepared.session_id.clone(),
-                harness: "nlip".into(),
-                title: format!(
-                    "NLIP: {} ({})",
-                    prepared.agent.name, prepared.request_envelope.format
-                ),
-                project_path: prepared.agent.endpoint.clone(),
-                project_name: prepared.agent.name.clone(),
-                status: "idle".into(),
-                updated_at: now,
-                resume_command: None,
-                messages: vec![user_msg, asst_msg],
-            });
-        }
-
         ex
     }
 
@@ -1626,7 +1507,7 @@ fn execute_builtin_agent_turn(
                 .map(|h| h.id)
                 .collect()
         })
-        .unwrap_or_else(|| vec!["alfred".into(), "nlip".into()]);
+        .unwrap_or_else(|| vec!["alfred".into()]);
 
     let input_preview = truncate_display(&value_to_display_string(&req.content), 200);
     let has_binary = req.format == "binary"
@@ -1717,80 +1598,6 @@ fn execute_builtin_agent_turn(
                     .with_label("provenance"),
                 )
         }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Harness Adapter Integration (`nlip`)
-// ---------------------------------------------------------------------------
-
-/// Exposes ECMA-430 NLIP Universal Client sessions as a native ALFRED Harness Adapter.
-pub struct NlipAdapter {
-    nlip: std::sync::Arc<NlipHub>,
-}
-
-impl NlipAdapter {
-    pub fn new(nlip: std::sync::Arc<NlipHub>) -> Self {
-        Self { nlip }
-    }
-}
-
-impl crate::harness::HarnessAdapter for NlipAdapter {
-    fn id(&self) -> &'static str {
-        "nlip"
-    }
-
-    fn display(&self) -> HarnessInfo {
-        HarnessInfo {
-            id: "nlip".into(),
-            name: "NLIP Universal (ECMA-430)".into(),
-            icon: "hub".into(),
-            installed: true,
-            version: Some("ECMA-430".into()),
-            surfaces: vec!["nlip".into(), "app".into()],
-            description: "Universal ECMA-430 NLIP Agent Client & Multi-Harness Federation Gateway".into(),
-        }
-    }
-
-    fn capabilities(&self) -> HarnessCaps {
-        HarnessCaps {
-            read: true,
-            send: true,
-            resume: true,
-            start: true,
-            open_app: true,
-            stop: false,
-        }
-    }
-
-    fn discover(&self) -> Vec<SessionInfo> {
-        self.nlip.list_sessions()
-    }
-
-    fn open_in_app(&self, _project_path: &str) -> Result<()> {
-        Ok(())
-    }
-
-    fn start_session(&self, _project_path: &str, prompt: &str) -> Result<String> {
-        let content = if prompt.trim().is_empty() {
-            "Initialize ECMA-430 NLIP Universal Agent Session"
-        } else {
-            prompt.trim()
-        };
-        let rec = self
-            .nlip
-            .send_message(
-                "alfred-nlip-coordinator",
-                NlipMessage::text(content),
-                None,
-                None,
-            )
-            .map_err(|e| anyhow::anyhow!(e))?;
-        Ok(rec.session_id)
-    }
-
-    fn read_session(&self, session_id: &str) -> Result<SessionTranscript> {
-        self.nlip.read_session(session_id)
     }
 }
 

@@ -270,11 +270,7 @@ pub fn start_gui_server_with_chat(
     let telemetry = Arc::new(TelemetryCollector::new());
     let threads = Arc::new(ThreadStore::new());
     let nlip = Arc::new(NlipHub::new());
-    let harnesses = Arc::new(HarnessManager::new_with_nlip(
-        threads.clone(),
-        jobs.clone(),
-        nlip.clone(),
-    ));
+    let harnesses = Arc::new(HarnessManager::new(threads.clone(), jobs.clone()));
     let panes = Arc::new(Panes::new());
     panes.set_event_hub(event_hub.clone());
     let gui_host = if host == "0.0.0.0" { "127.0.0.1" } else { &host };

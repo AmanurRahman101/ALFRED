@@ -312,33 +312,34 @@ fn test_nlip_multi_agent_delegation_with_attenuated_token() {
 }
 
 #[test]
-fn test_nlip_harness_adapter_registered_and_ui_surface_exposed() {
+fn test_nlip_agent_capability_and_ui_surface_exposed() {
     let (server, _jobs) = spawn_nlip_test_server(4510);
     let client = reqwest::blocking::Client::new();
 
-    // 1. Harness adapter is registered
+    // 1. NLIP is exposed as an agent capability/client hub, NOT a workspace or coding harness
+    let a_resp = client
+        .get(format!("{}/api/nlip/agents", server.url()))
+        .send()
+        .expect("GET /api/nlip/agents");
+    assert_eq!(a_resp.status(), 200);
+    let nlip_info: Value = a_resp.json().expect("nlip agents JSON");
+    assert!(!nlip_info["agents"].as_array().expect("agents").is_empty());
+    assert_eq!(nlip_info["server_capabilities"]["protocol"], "ECMA-430");
+
     let h_resp = client
         .get(format!("{}/api/harnesses", server.url()))
         .send()
         .expect("GET /api/harnesses");
     assert_eq!(h_resp.status(), 200);
     let harnesses: Value = h_resp.json().expect("harnesses JSON");
-    assert!(harnesses
-        .as_array()
-        .expect("harnesses array")
-        .iter()
-        .any(|h| h["id"] == "nlip" && h["installed"] == true));
+    let h_list = harnesses.as_array().expect("harnesses array");
+    assert!(h_list.iter().any(|h| h["id"] == "alfred" && h["installed"] == true));
+    assert!(
+        !h_list.iter().any(|h| h["id"] == "nlip"),
+        "NLIP must not be listed as a standalone workspace/coding harness"
+    );
 
-    // 2. NLIP harness discovers sessions
-    let s_resp = client
-        .get(format!("{}/api/harnesses/nlip/sessions", server.url()))
-        .send()
-        .expect("GET /api/harnesses/nlip/sessions");
-    assert_eq!(s_resp.status(), 200);
-    let sessions: Value = s_resp.json().expect("sessions JSON");
-    assert!(!sessions.as_array().expect("sessions array").is_empty());
-
-    // 3. Frontend HTML exposes the Universal NLIP Client UI surfaces
+    // 2. Frontend HTML exposes the Universal NLIP Client UI feature surfaces cleanly
     let html = client
         .get(server.url())
         .send()
@@ -355,9 +356,18 @@ fn test_nlip_harness_adapter_registered_and_ui_surface_exposed() {
         "nlipSendForm",
         "btnNlipFederationDemo",
         "nlipEnvelopeInspector",
+        "Switch agent harness",
     ] {
         assert!(html.contains(marker), "UI HTML must expose '{}'", marker);
     }
+    assert!(
+        !html.contains("data-harness=\"nlip\""),
+        "NLIP must not appear as a workspace/harness item inside #harnessMenu"
+    );
+    assert!(
+        !html.contains(">Switch workspace</div>"),
+        "#harnessMenu header must not be mislabeled as Switch workspace"
+    );
 
     server.shutdown();
 }

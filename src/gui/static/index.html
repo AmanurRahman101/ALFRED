@@ -236,14 +236,6 @@
     <symbol id="logo-opencode" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="m8 6-5 6 5 6M16 6l5 6-5 6M14 4l-4 16"></path>
     </symbol>
-    <symbol id="logo-nlip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="12" cy="12" r="3.2" fill="currentColor" fill-opacity="0.18"></circle>
-      <circle cx="5" cy="5.5" r="2.1"></circle>
-      <circle cx="19" cy="5.5" r="2.1"></circle>
-      <circle cx="5" cy="18.5" r="2.1"></circle>
-      <circle cx="19" cy="18.5" r="2.1"></circle>
-      <path d="M6.8 7 9.8 9.8M17.2 7 14.2 9.8M6.8 17 9.8 14.2M17.2 17 14.2 14.2"></path>
-    </symbol>
   </svg>
 
   <div class="app-shell" id="appShell">
@@ -345,56 +337,51 @@
 
       <div class="sidebar-footer">
         <div class="harness-switcher" id="harnessSwitcher">
-          <button class="harness-current" id="btnHarnessMenu">
+          <button class="harness-current" id="btnHarnessMenu" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="harnessMenu">
             <span class="harness-badge" id="activeHarnessBadge"><svg class="harness-logo" aria-hidden="true"><use href="#logo-alfred"></use></svg></span>
             <span class="harness-meta">
               <span class="harness-name" id="currentHarnessName">ALFRED</span>
               <span class="harness-sub" id="activeHarnessInfo">Native runtime</span>
             </span>
-            <svg class="icon-xs harness-chevron"><use href="#icon-chevron-down"></use></svg>
+            <svg class="icon-xs harness-chevron" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
           </button>
 
-          <div class="harness-menu" id="harnessMenu">
-            <div class="harness-menu-label">Switch workspace</div>
-            <button class="rail-item active" data-harness="alfred" title="ALFRED Native">
+          <div class="harness-menu" id="harnessMenu" role="menu" aria-labelledby="harnessMenuLabel">
+            <div class="harness-menu-label" id="harnessMenuLabel">Switch agent harness</div>
+            <button class="rail-item active" type="button" role="menuitemradio" aria-checked="true" data-harness="alfred" title="ALFRED Native">
               <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-alfred"></use></svg></span>
               <span class="rail-name">ALFRED</span>
               <span class="rail-dot dot-online"></span>
             </button>
-            <button class="rail-item" data-harness="agy" title="Antigravity">
+            <button class="rail-item" type="button" role="menuitemradio" aria-checked="false" data-harness="agy" title="Antigravity">
               <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-agy"></use></svg></span>
               <span class="rail-name">Antigravity</span>
               <span class="rail-dot dot-idle"></span>
             </button>
-            <button class="rail-item" data-harness="claude" title="Claude Code">
+            <button class="rail-item" type="button" role="menuitemradio" aria-checked="false" data-harness="claude" title="Claude Code">
               <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-claude"></use></svg></span>
               <span class="rail-name">Claude Code</span>
               <span class="rail-dot dot-idle"></span>
             </button>
-            <button class="rail-item" data-harness="codex" title="Codex">
+            <button class="rail-item" type="button" role="menuitemradio" aria-checked="false" data-harness="codex" title="Codex">
               <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-codex"></use></svg></span>
               <span class="rail-name">Codex</span>
               <span class="rail-dot dot-idle"></span>
             </button>
-            <button class="rail-item" data-harness="cursor" title="Cursor">
+            <button class="rail-item" type="button" role="menuitemradio" aria-checked="false" data-harness="cursor" title="Cursor">
               <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-cursor"></use></svg></span>
               <span class="rail-name">Cursor</span>
               <span class="rail-dot dot-idle"></span>
             </button>
-            <button class="rail-item" data-harness="hermes" title="Hermes">
+            <button class="rail-item" type="button" role="menuitemradio" aria-checked="false" data-harness="hermes" title="Hermes">
               <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-hermes"></use></svg></span>
               <span class="rail-name">Hermes</span>
               <span class="rail-dot dot-idle"></span>
             </button>
-            <button class="rail-item" data-harness="opencode" title="OpenCode">
+            <button class="rail-item" type="button" role="menuitemradio" aria-checked="false" data-harness="opencode" title="OpenCode">
               <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-opencode"></use></svg></span>
               <span class="rail-name">OpenCode</span>
               <span class="rail-dot dot-idle"></span>
-            </button>
-            <button class="rail-item" data-harness="nlip" title="NLIP Universal Client (ECMA-430)">
-              <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-nlip"></use></svg></span>
-              <span class="rail-name">NLIP (ECMA-430)</span>
-              <span class="rail-dot dot-online"></span>
             </button>
           </div>
         </div>
