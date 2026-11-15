@@ -190,6 +190,14 @@
       <line x1="15" y1="7" x2="15" y2="17"></line>
       <line x1="19" y1="10" x2="19" y2="14"></line>
     </symbol>
+    <symbol id="icon-nlip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"></circle>
+      <circle cx="5" cy="6" r="2"></circle>
+      <circle cx="19" cy="6" r="2"></circle>
+      <circle cx="5" cy="18" r="2"></circle>
+      <circle cx="19" cy="18" r="2"></circle>
+      <path d="M6.8 7.5 10 10M17.2 7.5 14 10M6.8 16.5 10 14M17.2 16.5 14 14"></path>
+    </symbol>
 
     <!-- Harness marks. Each is a distinct, recognizable silhouette that
          inherits currentColor so it can sit on any surface or accent state. -->
@@ -227,6 +235,14 @@
     </symbol>
     <symbol id="logo-opencode" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="m8 6-5 6 5 6M16 6l5 6-5 6M14 4l-4 16"></path>
+    </symbol>
+    <symbol id="logo-nlip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3.2" fill="currentColor" fill-opacity="0.18"></circle>
+      <circle cx="5" cy="5.5" r="2.1"></circle>
+      <circle cx="19" cy="5.5" r="2.1"></circle>
+      <circle cx="5" cy="18.5" r="2.1"></circle>
+      <circle cx="19" cy="18.5" r="2.1"></circle>
+      <path d="M6.8 7 9.8 9.8M17.2 7 14.2 9.8M6.8 17 9.8 14.2M17.2 17 14.2 14.2"></path>
     </symbol>
   </svg>
 
@@ -280,6 +296,11 @@
             <svg class="icon-xs quick-nav-icon" aria-hidden="true"><use href="#icon-fleet"></use></svg>
             <span class="quick-nav-label">Agent Fleet</span>
             <span class="quick-nav-badge" id="sidebarFleetBadge" hidden>0</span>
+          </button>
+          <button class="quick-nav-item" id="btnSidebarNavNlip" type="button">
+            <svg class="icon-xs quick-nav-icon" aria-hidden="true"><use href="#icon-nlip"></use></svg>
+            <span class="quick-nav-label">NLIP Universal</span>
+            <span class="quick-nav-pill nlip-pill">ECMA-430</span>
           </button>
           <button class="quick-nav-item" id="btnSidebarNavScreen" type="button">
             <svg class="icon-xs quick-nav-icon" aria-hidden="true"><use href="#icon-screen"></use></svg>
@@ -369,6 +390,11 @@
               <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-opencode"></use></svg></span>
               <span class="rail-name">OpenCode</span>
               <span class="rail-dot dot-idle"></span>
+            </button>
+            <button class="rail-item" data-harness="nlip" title="NLIP Universal Client (ECMA-430)">
+              <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-nlip"></use></svg></span>
+              <span class="rail-name">NLIP (ECMA-430)</span>
+              <span class="rail-dot dot-online"></span>
             </button>
           </div>
         </div>
@@ -708,6 +734,11 @@
                       <span class="composer-menu-copy"><strong>Agent fleet</strong><small>Persistent panes and supervised jobs</small></span>
                       <span class="composer-menu-key">Ctrl+J</span>
                     </button>
+                    <button type="button" role="menuitem" data-action="nlip">
+                      <svg class="icon-xs" aria-hidden="true"><use href="#icon-nlip"></use></svg>
+                      <span class="composer-menu-copy"><strong>NLIP Universal Client</strong><small>ECMA-430 agent discovery, consent &amp; trace</small></span>
+                      <span class="composer-menu-key">/nlip</span>
+                    </button>
                     <button type="button" role="menuitem" data-action="screen">
                       <svg class="icon-xs" aria-hidden="true"><use href="#icon-screen"></use></svg>
                       <span class="composer-menu-copy"><strong>Screen capture</strong><small>Inspect this desktop explicitly</small></span>
@@ -808,6 +839,11 @@
         <button class="drawer-tab" data-tab="diff" id="tabDiff" role="tab" aria-selected="false" aria-controls="paneDiff" tabindex="-1">
           <svg class="icon-xs" aria-hidden="true"><use href="#icon-diff"></use></svg>
           <span>Diff</span>
+        </button>
+        <button class="drawer-tab" data-tab="nlip" id="tabNlip" role="tab" aria-selected="false" aria-controls="paneNlip" tabindex="-1">
+          <svg class="icon-xs" aria-hidden="true"><use href="#icon-nlip"></use></svg>
+          <span>NLIP</span>
+          <span class="tab-badge nlip-pill" id="drawerNlipBadge" hidden>430</span>
         </button>
         <div class="drawer-header-actions">
           <button class="btn-text-subtle drawer-wide-btn" id="btnDrawerWide" type="button" title="Toggle wide split view" aria-pressed="false">Wide</button>
@@ -1029,6 +1065,89 @@
         <div class="diff-files" id="diffFileList"></div>
         <div class="diff-viewer" id="diffViewer">
           <div class="empty-diff-msg">Loading working changes…</div>
+        </div>
+      </div>
+
+      <!-- NLIP Universal Agent Client (ECMA-430) -->
+      <div class="drawer-content tab-pane" id="paneNlip" role="tabpanel" aria-labelledby="tabNlip">
+        <div class="pane-header nlip-pane-head">
+          <div>
+            <span class="pane-title">NLIP Universal Client</span>
+            <span class="nlip-proto-chip" id="nlipServerEndpoint">POST /nlip · ECMA-430</span>
+          </div>
+          <div class="nlip-head-actions">
+            <button class="btn-primary-subtle nlip-demo-btn" id="btnNlipFederationDemo" type="button" title="Run multi-agent ECMA-430 delegation & boundary audit">Federation Demo</button>
+            <button class="btn-text-subtle" id="btnRefreshNlip" type="button">Refresh</button>
+          </div>
+        </div>
+
+        <form class="nlip-connect-form" id="nlipConnectForm" autocomplete="off">
+          <div class="nlip-section-label">1. Discover &amp; Connect NLIP Agent</div>
+          <div class="nlip-connect-row">
+            <input id="nlipAgentNameInput" class="agent-input" type="text" placeholder="Alias (e.g. Loopback NLIP)" aria-label="NLIP agent alias">
+            <select id="nlipAgentBridgeSelect" class="agent-select" aria-label="Harness bridge">
+              <option value="remote-http">remote-http</option>
+              <option value="alfred">alfred</option>
+              <option value="claude">claude</option>
+              <option value="codex">codex</option>
+              <option value="hermes">hermes</option>
+            </select>
+          </div>
+          <div class="nlip-connect-row">
+            <input id="nlipAgentUrlInput" class="agent-input nlip-url-input" type="text" placeholder="NLIP endpoint (e.g. http://127.0.0.1:4173/nlip)" aria-label="NLIP endpoint URL">
+            <button class="btn-subtle" id="btnConnectNlipAgent" type="submit">Connect</button>
+          </div>
+        </form>
+
+        <div class="nlip-section-block">
+          <div class="nlip-section-label">2. Connected NLIP Agents &amp; Capabilities</div>
+          <div id="nlipAgentsList" class="nlip-agents-list"></div>
+        </div>
+
+        <div class="nlip-section-block nlip-consent-box" id="nlipConsentBox">
+          <div class="nlip-section-head-row">
+            <span class="nlip-section-label">3. Identity &amp; Consent Boundary Policy</span>
+            <span class="nlip-consent-target" id="nlipConsentTargetLabel">alfred-nlip-coordinator</span>
+          </div>
+          <div class="nlip-consent-grid">
+            <label class="nlip-consent-toggle"><input type="checkbox" id="chkConsentText" checked> <span>Text</span></label>
+            <label class="nlip-consent-toggle"><input type="checkbox" id="chkConsentStructured" checked> <span>Structured JSON</span></label>
+            <label class="nlip-consent-toggle"><input type="checkbox" id="chkConsentBinary" checked> <span>Multimodal Binary</span></label>
+            <label class="nlip-consent-toggle"><input type="checkbox" id="chkConsentLocation"> <span>Location (Privacy)</span></label>
+            <label class="nlip-consent-toggle"><input type="checkbox" id="chkConsentAuth"> <span>Forward Auth Token</span></label>
+            <label class="nlip-consent-toggle"><input type="checkbox" id="chkConsentDelegation" checked> <span>Scoped Delegation</span></label>
+          </div>
+        </div>
+
+        <form class="nlip-composer-box" id="nlipSendForm" autocomplete="off">
+          <div class="nlip-section-label">4. ECMA-430 Multimodal / Structured Composer</div>
+          <div class="nlip-connect-row">
+            <select id="nlipTargetAgentSelect" class="agent-select nlip-target-select" aria-label="Target NLIP agent"></select>
+          </div>
+          <div class="nlip-connect-row">
+            <select id="nlipFormatSelect" class="agent-select nlip-format-select" aria-label="ECMA-430 format">
+              <option value="text">text</option>
+              <option value="structured">structured</option>
+              <option value="binary">binary (base64)</option>
+              <option value="location">location</option>
+              <option value="token">token</option>
+              <option value="generic">generic</option>
+            </select>
+            <input id="nlipSubformatInput" class="agent-input nlip-subfmt-input" type="text" value="english" placeholder="subformat" aria-label="ECMA-430 subformat">
+          </div>
+          <div class="nlip-control-row">
+            <label class="nlip-consent-toggle"><input type="checkbox" id="chkNlipControl"> <span>control: true (protocol handshake)</span></label>
+          </div>
+          <textarea id="nlipContentInput" class="nlip-textarea" rows="3" placeholder="Enter natural language or structured JSON payload…"></textarea>
+          <div class="nlip-send-actions">
+            <button class="btn-subtle" id="btnSendNlipEnvelope" type="submit">Send ECMA-430 Envelope</button>
+          </div>
+        </form>
+
+        <div class="nlip-section-block">
+          <div class="nlip-section-label">5. Live ECMA-430 Exchange &amp; Envelope Trace</div>
+          <div id="nlipExchangesList" class="nlip-exchanges-list"></div>
+          <pre id="nlipEnvelopeInspector" class="nlip-envelope-pre" aria-label="ECMA-430 JSON envelope inspector">Select or send an NLIP exchange to inspect the full ECMA-430 envelope, submessages, and tokens.</pre>
         </div>
       </div>
     </aside>

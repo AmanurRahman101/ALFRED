@@ -10,6 +10,8 @@ pub mod harness;
 #[path = "../tools/computer.rs"]
 pub mod computer;
 pub mod computer_api;
+pub mod nlip;
+pub mod nlip_api;
 pub mod server;
 pub mod telemetry;
 #[path = "../tts_edge.rs"]
@@ -22,6 +24,8 @@ pub use chat::*;
 pub use chat_api::*;
 pub use harness::*;
 pub use computer_api::*;
+pub use nlip::*;
+pub use nlip_api::*;
 pub use server::{create_router, start_gui_server, start_gui_server_with_chat, AppState, GuiConfig, GuiServerHandle};
 pub use telemetry::{SystemTelemetry, TelemetryCollector};
 pub use window::*;

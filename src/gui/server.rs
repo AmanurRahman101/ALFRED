@@ -17,6 +17,8 @@ use crate::chat::{ChatBackend, NullChatBackend, ThreadStore};
 use crate::chat_api::*;
 use crate::computer_api::*;
 use crate::harness::HarnessManager;
+use crate::nlip::NlipHub;
+use crate::nlip_api::*;
 use crate::telemetry::TelemetryCollector;
 use crate::ws::{ws_fleet_handler, EventHub};
 use crate::Jobs;
@@ -93,6 +95,8 @@ pub struct AppState {
     pub harnesses: Arc<HarnessManager>,
     /// Persistent PTY-backed agent panes (herdr-style runtime).
     pub panes: Arc<Panes>,
+    /// ECMA-430 NLIP Universal Agent Client & Gateway Hub.
+    pub nlip: Arc<NlipHub>,
 }
 
 /// Handle to the background Tokio server thread with graceful shutdown capability.
@@ -200,6 +204,16 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/computer/action", post(action_handler))
         .route("/api/computer/emergency-stop", post(emergency_stop_handler))
         .route("/api/computer/status", get(status_handler))
+        // ECMA-430 NLIP Server & Universal Agent Client REST API (SafeOSE Area 01)
+        .route("/nlip", post(nlip_server_post_handler))
+        .route("/nlip/capabilities", get(nlip_capabilities_handler))
+        .route("/.well-known/nlip-agent.json", get(nlip_capabilities_handler))
+        .route("/api/nlip/agents", get(list_nlip_agents_handler).post(register_nlip_agent_handler))
+        .route("/api/nlip/agents/:id", delete(delete_nlip_agent_handler))
+        .route("/api/nlip/consent", get(list_nlip_consent_handler).post(update_nlip_consent_handler))
+        .route("/api/nlip/send", post(send_nlip_message_handler))
+        .route("/api/nlip/delegate", post(delegate_nlip_handler))
+        .route("/api/nlip/exchanges", get(list_nlip_exchanges_handler))
         .with_state(state)
 }
 
@@ -255,7 +269,12 @@ pub fn start_gui_server_with_chat(
 
     let telemetry = Arc::new(TelemetryCollector::new());
     let threads = Arc::new(ThreadStore::new());
-    let harnesses = Arc::new(HarnessManager::new(threads.clone(), jobs.clone()));
+    let nlip = Arc::new(NlipHub::new());
+    let harnesses = Arc::new(HarnessManager::new_with_nlip(
+        threads.clone(),
+        jobs.clone(),
+        nlip.clone(),
+    ));
     let panes = Arc::new(Panes::new());
     panes.set_event_hub(event_hub.clone());
     let gui_host = if host == "0.0.0.0" { "127.0.0.1" } else { &host };
@@ -271,6 +290,7 @@ pub fn start_gui_server_with_chat(
         threads,
         harnesses,
         panes,
+        nlip,
     });
 
     let router = create_router(state.clone());

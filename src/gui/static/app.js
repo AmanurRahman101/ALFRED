@@ -97,6 +97,11 @@ class AlfredApp {
       mentionIndex: 0,
       mentionRange: null,
       agentDirectMode: false,
+      nlipAgents: [],
+      nlipConsents: [],
+      nlipExchanges: [],
+      nlipSelectedAgentId: 'alfred-nlip-coordinator',
+      nlipSelectedExchangeId: null,
       settings: this.defaultSettings(),
       isDock: false,
     };
@@ -237,6 +242,11 @@ class AlfredApp {
     document.getElementById('sessionFilterInput')?.addEventListener('input', (e) => this.filterSessions(e.target.value));
     document.getElementById('btnSidebarNavFleet')?.addEventListener('click', () => {
       this.switchDrawerTab('fleet');
+      this.setDrawerOpen(true);
+      if (this.isMobileSidebar()) this.closeSidebar();
+    });
+    document.getElementById('btnSidebarNavNlip')?.addEventListener('click', () => {
+      this.switchDrawerTab('nlip');
       this.setDrawerOpen(true);
       if (this.isMobileSidebar()) this.closeSidebar();
     });
@@ -454,6 +464,45 @@ class AlfredApp {
     });
 
     this.bindDockResizer();
+
+    document.getElementById('btnRefreshNlip')?.addEventListener('click', () => this.loadNlipHub());
+    document.getElementById('btnNlipFederationDemo')?.addEventListener('click', () => this.runNlipFederationDemo());
+    document.getElementById('nlipConnectForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.connectNlipAgent();
+    });
+    document.getElementById('nlipSendForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.sendNlipEnvelope();
+    });
+    document.getElementById('nlipTargetAgentSelect')?.addEventListener('change', (e) => {
+      this.state.nlipSelectedAgentId = e.target.value;
+      this.renderNlipAgents();
+      this.renderNlipConsent();
+    });
+    document.getElementById('nlipFormatSelect')?.addEventListener('change', (e) => {
+      const subEl = document.getElementById('nlipSubformatInput');
+      if (!subEl) return;
+      const defaults = {
+        text: 'english',
+        structured: 'json',
+        binary: 'image/png',
+        location: 'gps',
+        token: 'conversation',
+        generic: 'plain',
+      };
+      subEl.value = defaults[e.target.value] || 'english';
+    });
+    [
+      'chkConsentText',
+      'chkConsentStructured',
+      'chkConsentBinary',
+      'chkConsentLocation',
+      'chkConsentAuth',
+      'chkConsentDelegation',
+    ].forEach((id) => {
+      document.getElementById(id)?.addEventListener('change', () => this.saveNlipConsent());
+    });
 
     // Prompt suggestions
     document.querySelectorAll('.prompt-chip').forEach(chip => {
@@ -1273,7 +1322,7 @@ class AlfredApp {
   }
 
   harnessLogoId(id) {
-    const known = new Set(['alfred', 'agy', 'claude', 'codex', 'cursor', 'hermes', 'opencode']);
+    const known = new Set(['alfred', 'agy', 'claude', 'codex', 'cursor', 'hermes', 'opencode', 'nlip']);
     return known.has(String(id)) ? `logo-${id}` : 'logo-alfred';
   }
 
@@ -2423,6 +2472,12 @@ class AlfredApp {
     }
     if (this.state.isCreatingChat) return;
 
+    // Route directly over ECMA-430 NLIP when the NLIP Universal harness is selected.
+    if (this.state.activeHarness === 'nlip') {
+      await this.sendNlipStageMessage(text, input, isDirectOverride);
+      return;
+    }
+
     const draft = input ? input.value : '';
 
     if (!this.state.activeThreadId) {
@@ -3152,6 +3207,10 @@ class AlfredApp {
         this.switchDrawerTab('fleet');
         this.setDrawerOpen(true);
         break;
+      case 'nlip':
+        this.switchDrawerTab('nlip');
+        this.setDrawerOpen(true);
+        break;
       case 'screen':
         this.switchDrawerTab('screen');
         this.setDrawerOpen(true);
@@ -3442,6 +3501,17 @@ class AlfredApp {
         summary: 'Open the fleet and agent drawer',
         run: () => {
           this.switchDrawerTab('fleet');
+          this.setDrawerOpen(true);
+        },
+      },
+      {
+        name: 'nlip',
+        aliases: ['ecma430', 'universal'],
+        group: 'Workspace',
+        usage: '/nlip',
+        summary: 'Open the ECMA-430 NLIP Universal Agent Client workbench',
+        run: () => {
+          this.switchDrawerTab('nlip');
           this.setDrawerOpen(true);
         },
       },
@@ -4005,6 +4075,13 @@ class AlfredApp {
     if (type === 'connected') {
       this.setConnectionState('online');
       if (data.telemetry) this.updateTelemetryUI(data.telemetry);
+      return;
+    }
+
+    if (typeof type === 'string' && type.startsWith('nlip_')) {
+      if (this.state.activeDrawerTab === 'nlip') {
+        this.loadNlipHub();
+      }
       return;
     }
 
@@ -4581,7 +4658,7 @@ class AlfredApp {
   }
 
   switchDrawerTab(tabName) {
-    const allowed = ['fleet', 'screen', 'diff'];
+    const allowed = ['fleet', 'screen', 'diff', 'nlip'];
     if (!allowed.includes(tabName)) return;
 
     if (this.state.activeDrawerTab === 'screen' && tabName !== 'screen') {
@@ -4610,6 +4687,8 @@ class AlfredApp {
       this.fetchAgents({ silent: this.state.agents.length > 0 });
     } else if (tabName === 'diff') {
       this.fetchDiff();
+    } else if (tabName === 'nlip') {
+      this.loadNlipHub();
     }
 
     if (this.state.settings && this.state.settings.dockTab !== tabName) {
@@ -6179,6 +6258,7 @@ class AlfredApp {
         { id: 'codex', name: 'Codex' },
         { id: 'cursor', name: 'Cursor' },
         { id: 'opencode', name: 'OpenCode' },
+        { id: 'nlip', name: 'NLIP Universal (ECMA-430)' },
       ])
       .filter(h => h.installed !== false || h.id === 'alfred')
       .map(h => ({
@@ -6255,6 +6335,18 @@ class AlfredApp {
         badge: '/fleet',
         action: () => {
           this.switchDrawerTab('fleet');
+          this.setDrawerOpen(true);
+        },
+      },
+      {
+        id: 'open_nlip',
+        title: 'NLIP Universal Client (ECMA-430)',
+        subtitle: 'Discover agents, manage consent & inspect NLIP envelopes',
+        group: 'Workbench',
+        icon: 'icon-nlip',
+        badge: '/nlip',
+        action: () => {
+          this.switchDrawerTab('nlip');
           this.setDrawerOpen(true);
         },
       },
@@ -7700,6 +7792,448 @@ class AlfredApp {
     }
     cards.slice(userIdx).forEach(el => el.remove());
     await this.sendMessage({ overrideText: userText, replaceFrom: userIdx });
+  }
+
+  // -------------------------------------------------------------------------
+  // Universal NLIP Client Workbench (ECMA-430 / NDSS SafeOSE Area 01)
+  // -------------------------------------------------------------------------
+
+  async sendNlipStageMessage(text, input, isDirectOverride) {
+    if (!isDirectOverride && input) {
+      input.value = '';
+      input.style.height = 'auto';
+    }
+    const agent_id = this.state.nlipSelectedAgentId || 'alfred-nlip-coordinator';
+    const emptyState = document.getElementById('emptyState');
+    const messagesList = document.getElementById('messagesList');
+    if (emptyState) emptyState.style.display = 'none';
+    if (messagesList) messagesList.style.display = 'flex';
+
+    const stamp = Date.now();
+    const now = Math.floor(stamp / 1000);
+    this.appendMessageCard({
+      id: `nlip-user-${stamp}`,
+      role: 'user',
+      content: text,
+      timestamp: now,
+    });
+
+    let format = 'text';
+    let subformat = 'english';
+    let content = text;
+    if (text.startsWith('{') && text.endsWith('}')) {
+      try {
+        content = JSON.parse(text);
+        format = 'structured';
+        subformat = 'json';
+      } catch (_) {
+        /* keep text format */
+      }
+    }
+
+    try {
+      const res = await this.api('/api/nlip/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agent_id, format, subformat, content }),
+      });
+      const data = await res.json();
+      const ex = data.exchange;
+      const respEnv = ex?.response_envelope || {};
+      const bodyStr =
+        typeof respEnv.content === 'string'
+          ? respEnv.content
+          : JSON.stringify(respEnv.content, null, 2);
+      const replyMarkdown = `${bodyStr}\n\n\`\`\`json\n// ECMA-430 Envelope (${ex?.consent_decision}, token: ${ex?.conversation_token || 'none'})\n${JSON.stringify(respEnv, null, 2)}\n\`\`\``;
+      this.appendMessageCard({
+        id: `nlip-asst-${Date.now()}`,
+        role: 'assistant',
+        content: replyMarkdown,
+        timestamp: Math.floor(Date.now() / 1000),
+      });
+      this.scrollToBottom(true);
+      await this.loadNlipHub();
+      await this.loadSessionsForHarness('nlip');
+    } catch (e) {
+      this.appendMessageCard({
+        id: `nlip-err-${Date.now()}`,
+        role: 'assistant',
+        content: `NLIP policy / delivery error: ${e.message}`,
+        timestamp: Math.floor(Date.now() / 1000),
+      });
+      this.toast(e.message, 'error', 3400);
+    }
+  }
+
+  async loadNlipHub() {
+    const epChip = document.getElementById('nlipServerEndpoint');
+    if (epChip && window.location?.origin) {
+      epChip.textContent = `POST ${window.location.origin}/nlip · ECMA-430`;
+    }
+    const urlInput = document.getElementById('nlipAgentUrlInput');
+    if (urlInput && !urlInput.value && window.location?.origin) {
+      urlInput.placeholder = `NLIP endpoint (e.g. ${window.location.origin}/nlip)`;
+    }
+
+    try {
+      const [agentsRes, exRes] = await Promise.all([
+        this.api('/api/nlip/agents'),
+        this.api('/api/nlip/exchanges'),
+      ]);
+      const agentsData = await agentsRes.json();
+      const exData = await exRes.json();
+      this.state.nlipAgents = Array.isArray(agentsData.agents) ? agentsData.agents : [];
+      this.state.nlipConsents = Array.isArray(agentsData.consents) ? agentsData.consents : [];
+      this.state.nlipExchanges = Array.isArray(exData.exchanges) ? exData.exchanges : [];
+
+      if (
+        this.state.nlipAgents.length > 0 &&
+        !this.state.nlipAgents.some(a => a.id === this.state.nlipSelectedAgentId)
+      ) {
+        this.state.nlipSelectedAgentId = this.state.nlipAgents[0].id;
+      }
+
+      this.renderNlipAgents();
+      this.renderNlipConsent();
+      this.renderNlipExchanges();
+    } catch (e) {
+      console.warn('Failed to load NLIP Hub:', e);
+      this.toast(`Could not load NLIP workbench: ${e.message}`, 'error');
+    }
+  }
+
+  renderNlipAgents() {
+    const listEl = document.getElementById('nlipAgentsList');
+    const selectEl = document.getElementById('nlipTargetAgentSelect');
+    const agents = this.state.nlipAgents || [];
+
+    if (selectEl) {
+      selectEl.innerHTML = '';
+      agents.forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = `${a.name} (${a.harness_bridge})`;
+        if (a.id === this.state.nlipSelectedAgentId) opt.selected = true;
+        selectEl.appendChild(opt);
+      });
+    }
+
+    if (!listEl) return;
+    listEl.innerHTML = '';
+    if (agents.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-diff-msg';
+      empty.textContent = 'No NLIP agents connected yet.';
+      listEl.appendChild(empty);
+      return;
+    }
+
+    agents.forEach(agent => {
+      const card = document.createElement('div');
+      const isSelected = agent.id === this.state.nlipSelectedAgentId;
+      card.className = `nlip-agent-card${isSelected ? ' is-selected' : ''}`;
+      card.dataset.nlipAgentId = agent.id;
+
+      const top = document.createElement('div');
+      top.className = 'nlip-agent-top';
+
+      const name = document.createElement('span');
+      name.className = 'nlip-agent-name';
+      name.textContent = agent.name;
+
+      const badges = document.createElement('div');
+      badges.className = 'nlip-agent-badges';
+
+      const trust = document.createElement('span');
+      trust.className = `nlip-trust-badge${agent.identity_verified ? '' : ' is-unverified'}`;
+      trust.textContent = agent.identity_verified ? `${agent.trust_tier} ✓` : agent.trust_tier;
+      badges.appendChild(trust);
+
+      if (!agent.builtin) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-text-subtle';
+        delBtn.textContent = 'Disconnect';
+        delBtn.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          try {
+            await this.api(`/api/nlip/agents/${encodeURIComponent(agent.id)}`, { method: 'DELETE' });
+            this.toast(`Disconnected ${agent.name}`, 'info', 2200);
+            await this.loadNlipHub();
+          } catch (err) {
+            this.toast(`Disconnect failed: ${err.message}`, 'error');
+          }
+        });
+        badges.appendChild(delBtn);
+      }
+
+      top.appendChild(name);
+      top.appendChild(badges);
+
+      const ep = document.createElement('div');
+      ep.className = 'nlip-agent-endpoint';
+      ep.textContent = `${agent.endpoint} · ${agent.protocol_version} (${agent.status})`;
+
+      const caps = document.createElement('div');
+      caps.className = 'nlip-cap-row';
+      (agent.capabilities || []).slice(0, 5).forEach(c => {
+        const chip = document.createElement('span');
+        chip.className = 'nlip-cap-chip';
+        chip.textContent = c;
+        caps.appendChild(chip);
+      });
+
+      card.appendChild(top);
+      card.appendChild(ep);
+      card.appendChild(caps);
+
+      card.addEventListener('click', () => {
+        this.state.nlipSelectedAgentId = agent.id;
+        if (selectEl) selectEl.value = agent.id;
+        this.renderNlipAgents();
+        this.renderNlipConsent();
+      });
+
+      listEl.appendChild(card);
+    });
+  }
+
+  renderNlipConsent() {
+    const targetId = this.state.nlipSelectedAgentId || 'alfred-nlip-coordinator';
+    const label = document.getElementById('nlipConsentTargetLabel');
+    if (label) label.textContent = targetId;
+
+    const policy = (this.state.nlipConsents || []).find(c => c.agent_id === targetId) || {
+      agent_id: targetId,
+      allow_text: true,
+      allow_structured: true,
+      allow_binary: true,
+      allow_location: false,
+      allow_auth_token_forwarding: false,
+      allow_delegation: true,
+    };
+
+    const setChk = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = Boolean(val);
+    };
+    setChk('chkConsentText', policy.allow_text);
+    setChk('chkConsentStructured', policy.allow_structured);
+    setChk('chkConsentBinary', policy.allow_binary);
+    setChk('chkConsentLocation', policy.allow_location);
+    setChk('chkConsentAuth', policy.allow_auth_token_forwarding);
+    setChk('chkConsentDelegation', policy.allow_delegation);
+  }
+
+  async saveNlipConsent() {
+    const agent_id = this.state.nlipSelectedAgentId || 'alfred-nlip-coordinator';
+    const payload = {
+      agent_id,
+      allow_text: Boolean(document.getElementById('chkConsentText')?.checked),
+      allow_structured: Boolean(document.getElementById('chkConsentStructured')?.checked),
+      allow_binary: Boolean(document.getElementById('chkConsentBinary')?.checked),
+      allow_location: Boolean(document.getElementById('chkConsentLocation')?.checked),
+      allow_auth_token_forwarding: Boolean(document.getElementById('chkConsentAuth')?.checked),
+      allow_delegation: Boolean(document.getElementById('chkConsentDelegation')?.checked),
+      require_schema_validation: true,
+      updated_at: Math.floor(Date.now() / 1000),
+    };
+
+    try {
+      const res = await this.api('/api/nlip/consent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.consent) {
+        const idx = this.state.nlipConsents.findIndex(c => c.agent_id === agent_id);
+        if (idx >= 0) this.state.nlipConsents[idx] = data.consent;
+        else this.state.nlipConsents.push(data.consent);
+      }
+      this.toast(`Updated ECMA-430 consent boundary for ${agent_id}`, 'success', 2000);
+    } catch (e) {
+      this.toast(`Consent update failed: ${e.message}`, 'error');
+    }
+  }
+
+  async connectNlipAgent() {
+    const name = (document.getElementById('nlipAgentNameInput')?.value || '').trim();
+    const urlInput = document.getElementById('nlipAgentUrlInput');
+    const endpoint = (urlInput?.value || '').trim() || `${window.location.origin}/nlip`;
+    const harness_bridge = document.getElementById('nlipAgentBridgeSelect')?.value || 'remote-http';
+
+    try {
+      const res = await this.api('/api/nlip/agents', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, endpoint, harness_bridge }),
+      });
+      const data = await res.json();
+      if (data.agent?.id) {
+        this.state.nlipSelectedAgentId = data.agent.id;
+      }
+      if (urlInput) urlInput.value = '';
+      this.toast(`Connected NLIP agent: ${data.agent?.name || endpoint}`, 'success', 2400);
+      await this.loadNlipHub();
+    } catch (e) {
+      this.toast(`Failed to connect NLIP agent: ${e.message}`, 'error');
+    }
+  }
+
+  async sendNlipEnvelope() {
+    const agent_id =
+      document.getElementById('nlipTargetAgentSelect')?.value ||
+      this.state.nlipSelectedAgentId ||
+      'alfred-nlip-coordinator';
+    const format = document.getElementById('nlipFormatSelect')?.value || 'text';
+    const subformat = (document.getElementById('nlipSubformatInput')?.value || 'english').trim();
+    const control = Boolean(document.getElementById('chkNlipControl')?.checked);
+    const rawContent = (document.getElementById('nlipContentInput')?.value || '').trim();
+
+    if (!rawContent && !control) {
+      this.toast('Enter a payload to send in the ECMA-430 envelope.', 'info', 2400);
+      return;
+    }
+
+    let content = rawContent || { action: 'discover' };
+    if (format === 'structured' || (control && !rawContent)) {
+      if (typeof content === 'string') {
+        try {
+          content = JSON.parse(content);
+        } catch {
+          content = { message: content };
+        }
+      }
+    }
+
+    try {
+      const res = await this.api('/api/nlip/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          agent_id,
+          format,
+          subformat,
+          control,
+          content,
+        }),
+      });
+      const data = await res.json();
+      if (data.exchange?.id) {
+        this.state.nlipSelectedExchangeId = data.exchange.id;
+      }
+      this.toast(`ECMA-430 message sent (${data.exchange?.latency_ms ?? 0}ms)`, 'success', 2200);
+      await this.loadNlipHub();
+      if (this.state.activeHarness === 'nlip') {
+        await this.loadSessionsForHarness('nlip');
+      }
+    } catch (e) {
+      this.toast(e.message, 'error', 3600);
+      await this.loadNlipHub();
+    }
+  }
+
+  async runNlipFederationDemo() {
+    try {
+      const taskText = 'Verify multi-harness capability manifest, inspect boundary sanitization, and summarize active agents.';
+      const res = await this.api('/api/nlip/delegate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          source_agent_id: 'alfred-nlip-coordinator',
+          target_agent_id: 'safeose-security-auditor',
+          task: taskText,
+          structured_context: { track: 'NDSS SafeOSE Area 01', protocol: 'ECMA-430' },
+        }),
+      });
+      const data = await res.json();
+      const hops = data.delegation?.hops || [];
+      if (hops.length > 0) {
+        this.state.nlipSelectedExchangeId = hops[hops.length - 1].id;
+      }
+      this.toast(data.delegation?.summary || 'Multi-agent NLIP delegation completed.', 'success', 3400);
+      await this.loadNlipHub();
+      if (this.state.activeHarness === 'nlip') {
+        await this.loadSessionsForHarness('nlip');
+      }
+    } catch (e) {
+      this.toast(`Federation demo failed: ${e.message}`, 'error', 3600);
+    }
+  }
+
+  renderNlipExchanges() {
+    const listEl = document.getElementById('nlipExchangesList');
+    const exchanges = this.state.nlipExchanges || [];
+
+    if (
+      exchanges.length > 0 &&
+      !exchanges.some(e => e.id === this.state.nlipSelectedExchangeId)
+    ) {
+      this.state.nlipSelectedExchangeId = exchanges[0].id;
+    }
+
+    if (listEl) {
+      listEl.innerHTML = '';
+      if (exchanges.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-diff-msg';
+        empty.textContent = 'No exchanges recorded yet. Send an envelope or click Federation Demo.';
+        listEl.appendChild(empty);
+      } else {
+        exchanges.forEach(ex => {
+          const card = document.createElement('div');
+          const active = ex.id === this.state.nlipSelectedExchangeId;
+          card.className = `nlip-exchange-card${active ? ' is-selected' : ''}`;
+
+          const left = document.createElement('div');
+          left.textContent = `${ex.direction} · ${ex.agent_name} · ${ex.request_envelope?.format}/${ex.request_envelope?.subformat}`;
+
+          const pill = document.createElement('span');
+          const blocked = String(ex.consent_decision || '').includes('blocked') || String(ex.consent_decision || '').includes('rejected');
+          pill.className = `nlip-decision-pill${blocked ? ' is-blocked' : ''}`;
+          pill.textContent = `${ex.consent_decision} · ${ex.latency_ms}ms`;
+
+          card.appendChild(left);
+          card.appendChild(pill);
+          card.addEventListener('click', () => {
+            this.state.nlipSelectedExchangeId = ex.id;
+            this.renderNlipExchanges();
+          });
+          listEl.appendChild(card);
+        });
+      }
+    }
+
+    this.renderNlipEnvelopeInspector();
+  }
+
+  renderNlipEnvelopeInspector() {
+    const pre = document.getElementById('nlipEnvelopeInspector');
+    if (!pre) return;
+    const selected = (this.state.nlipExchanges || []).find(
+      e => e.id === this.state.nlipSelectedExchangeId
+    );
+    if (!selected) {
+      pre.textContent =
+        'Select or send an NLIP exchange to inspect the full ECMA-430 envelope, submessages, and tokens.';
+      return;
+    }
+    pre.textContent = JSON.stringify(
+      {
+        id: selected.id,
+        direction: selected.direction,
+        agent: selected.agent_id,
+        consent_decision: selected.consent_decision,
+        auth_status: selected.auth_status,
+        conversation_token: selected.conversation_token,
+        validation: selected.validation,
+        request_envelope: selected.request_envelope,
+        response_envelope: selected.response_envelope,
+      },
+      null,
+      2
+    );
   }
 
   formatCompactTime(epochSecs) {

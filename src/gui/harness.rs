@@ -2164,9 +2164,19 @@ pub struct HarnessManager {
 
 impl HarnessManager {
     pub fn new(threads: Arc<ThreadStore>, jobs: Arc<Jobs>) -> Self {
+        let nlip = Arc::new(crate::nlip::NlipHub::new());
+        Self::new_with_nlip(threads, jobs, nlip)
+    }
+
+    pub fn new_with_nlip(
+        threads: Arc<ThreadStore>,
+        jobs: Arc<Jobs>,
+        nlip: Arc<crate::nlip::NlipHub>,
+    ) -> Self {
         Self {
             adapters: vec![
                 Box::new(AlfredAdapter::new(threads, jobs)),
+                Box::new(crate::nlip::NlipAdapter::new(nlip)),
                 Box::new(AntigravityAdapter::new()),
                 Box::new(ClaudeAdapter::new()),
                 Box::new(CodexAdapter::new()),
