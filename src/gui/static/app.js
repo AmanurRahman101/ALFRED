@@ -4529,25 +4529,33 @@ class AlfredApp {
     const drawer = document.getElementById('drawerPanel');
     const backdrop = document.getElementById('drawerBackdrop');
     const toggle = document.getElementById('btnToggleDrawer');
+    const shell = document.getElementById('appShell');
     if (!drawer) return;
 
     const docked = this.isDockMode();
+    const nextOpen = !!isOpen;
+    const wasOpen = drawer.classList.contains('open');
+    const hadFocusInside = !nextOpen && drawer.contains(document.activeElement);
 
-    if (isOpen) {
+    if (nextOpen) {
       this._drawerReturnFocus = document.activeElement;
       if (!docked) this.closeSidebar();
     }
 
-    drawer.classList.toggle('open', isOpen);
-    drawer.inert = !isOpen;
-    drawer.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
-    document.getElementById('appShell')?.classList.toggle('drawer-open', isOpen && docked);
-    backdrop?.classList.toggle('open', isOpen && !docked);
-    toggle?.classList.toggle('active', isOpen);
-    toggle?.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    if (wasOpen !== nextOpen) {
+      this._markDrawerAnimating(shell, nextOpen ? 390 : 310);
+    }
+
+    drawer.classList.toggle('open', nextOpen);
+    drawer.inert = !nextOpen;
+    drawer.setAttribute('aria-hidden', nextOpen ? 'false' : 'true');
+    shell?.classList.toggle('drawer-open', nextOpen && docked);
+    backdrop?.classList.toggle('open', nextOpen && !docked);
+    toggle?.classList.toggle('active', nextOpen);
+    toggle?.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
     this.syncDrawerMode();
 
-    if (isOpen) {
+    if (nextOpen) {
       this.startFleetPolling();
       this.fetchFleet({ silent: this.state.jobs.length > 0 });
       this.fetchAgents({ silent: this.state.agents.length > 0 });
@@ -4563,7 +4571,7 @@ class AlfredApp {
       this.stopScreenCaptureLoop();
       const returnFocus = this._drawerReturnFocus;
       this._drawerReturnFocus = null;
-      if (!docked) {
+      if (!docked || hadFocusInside) {
         if (returnFocus && document.documentElement.contains(returnFocus) && typeof returnFocus.focus === 'function') {
           returnFocus.focus({ preventScroll: true });
         } else {
@@ -4581,54 +4589,81 @@ class AlfredApp {
     return window.matchMedia('(max-width: 640px)').matches;
   }
 
-  _markSidebarAnimating(shell, durationMs = 380) {
+  _markPanelAnimating(shell, { key, datasetKey, panelId, toggleId, propNames, durationMs = 380, onSettled = null }) {
     if (!shell) return;
-    const sidebar = document.getElementById('sidebar');
-    const toggle = document.getElementById('btnToggleSidebar');
+    this._panelAnim = this._panelAnim || {};
+    const slot = this._panelAnim[key] || (this._panelAnim[key] = {});
+    const panel = document.getElementById(panelId);
+    const toggle = document.getElementById(toggleId);
 
     if (toggle) {
       toggle.classList.add('is-toggling');
-      clearTimeout(this._toggleBtnTimer);
-      this._toggleBtnTimer = setTimeout(() => toggle.classList.remove('is-toggling'), 150);
+      clearTimeout(slot.btnTimer);
+      slot.btnTimer = setTimeout(() => toggle.classList.remove('is-toggling'), 150);
     }
 
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      delete shell.dataset.sidebarAnimating;
+      delete shell.dataset[datasetKey];
       this._applyMainPaneBreakpoints?.();
       window.dispatchEvent(new Event('resize'));
+      onSettled?.();
       return;
     }
 
-    shell.dataset.sidebarAnimating = 'true';
-    clearTimeout(this._sidebarAnimTimer);
-    if (this._sidebarTransitionEnd && sidebar) {
-      sidebar.removeEventListener('transitionend', this._sidebarTransitionEnd);
-      this._sidebarTransitionEnd = null;
+    shell.dataset[datasetKey] = 'true';
+    clearTimeout(slot.timer);
+    if (slot.onTransitionEnd && panel) {
+      panel.removeEventListener('transitionend', slot.onTransitionEnd);
+      slot.onTransitionEnd = null;
     }
 
     const settle = () => {
-      clearTimeout(this._sidebarAnimTimer);
-      if (this._sidebarTransitionEnd && sidebar) {
-        sidebar.removeEventListener('transitionend', this._sidebarTransitionEnd);
-        this._sidebarTransitionEnd = null;
+      clearTimeout(slot.timer);
+      if (slot.onTransitionEnd && panel) {
+        panel.removeEventListener('transitionend', slot.onTransitionEnd);
+        slot.onTransitionEnd = null;
       }
-      if (shell.dataset.sidebarAnimating === 'true') {
-        delete shell.dataset.sidebarAnimating;
+      if (shell.dataset[datasetKey] === 'true') {
+        delete shell.dataset[datasetKey];
         this._applyMainPaneBreakpoints?.();
         window.dispatchEvent(new Event('resize'));
+        onSettled?.();
       }
     };
 
-    if (sidebar) {
-      this._sidebarTransitionEnd = (e) => {
-        if (e.target === sidebar && (e.propertyName === 'margin-left' || e.propertyName === 'transform')) {
+    if (panel) {
+      slot.onTransitionEnd = (e) => {
+        if (e.target === panel && propNames.includes(e.propertyName)) {
           settle();
         }
       };
-      sidebar.addEventListener('transitionend', this._sidebarTransitionEnd);
+      panel.addEventListener('transitionend', slot.onTransitionEnd);
     }
 
-    this._sidebarAnimTimer = setTimeout(settle, durationMs);
+    slot.timer = setTimeout(settle, durationMs);
+  }
+
+  _markSidebarAnimating(shell, durationMs = 380) {
+    this._markPanelAnimating(shell, {
+      key: 'sidebar',
+      datasetKey: 'sidebarAnimating',
+      panelId: 'sidebar',
+      toggleId: 'btnToggleSidebar',
+      propNames: ['margin-left', 'transform'],
+      durationMs,
+    });
+  }
+
+  _markDrawerAnimating(shell, durationMs = 380) {
+    this._markPanelAnimating(shell, {
+      key: 'drawer',
+      datasetKey: 'drawerAnimating',
+      panelId: 'drawerPanel',
+      toggleId: 'btnToggleDrawer',
+      propNames: ['margin-right', 'transform'],
+      durationMs,
+      onSettled: () => this.syncAgentPtySize(),
+    });
   }
 
   toggleSidebar() {
@@ -6780,7 +6815,7 @@ class AlfredApp {
     if (!main || !shell) return;
 
     const apply = () => {
-      if (shell.dataset.sidebarAnimating === 'true') return;
+      if (shell.dataset.sidebarAnimating === 'true' || shell.dataset.drawerAnimating === 'true') return;
       const width = main.getBoundingClientRect().width;
       shell.classList.toggle('main-sm', width < 760);
       shell.classList.toggle('main-xs', width < 460);
