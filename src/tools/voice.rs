@@ -344,7 +344,9 @@ pub fn is_speaking() -> bool {
     ACTIVE_TTS_PID.load(Ordering::SeqCst) != 0
 }
 
-/// Speak text aloud with barge-in support.
+/// Speak text aloud with barge-in support. Prefers the natural Edge neural
+/// voice and falls back to the local SAPI synthesizer when the service is
+/// unreachable.
 pub fn speak_text(text: &str, voice: &VoiceConfig) -> Result<(), String> {
     let spoken = clean_for_speech(text);
     if spoken.trim().is_empty() {
@@ -354,6 +356,29 @@ pub fn speak_text(text: &str, voice: &VoiceConfig) -> Result<(), String> {
     stop_speaking();
     STOP_REQUESTED.store(false, Ordering::SeqCst);
 
+    if edge_tts_enabled(voice) {
+        if let Ok(wav) = synthesize_edge_wav(&spoken, voice) {
+            let path = std::env::temp_dir().join(format!(
+                "alfred-tts-{}-{}.wav",
+                std::process::id(),
+                chrono::Utc::now().timestamp_millis()
+            ));
+            if std::fs::write(&path, &wav).is_ok() {
+                let script = format!(
+                    "$ProgressPreference='SilentlyContinue'\n\
+                     $p = New-Object System.Media.SoundPlayer('{}')\n\
+                     $p.PlaySync()\n$p.Dispose()",
+                    ps_quote(&path.display().to_string())
+                );
+                let played = run_tracked_powershell(&script, 180);
+                let _ = std::fs::remove_file(&path);
+                if played.is_ok() {
+                    return Ok(());
+                }
+            }
+        }
+    }
+
     let rate = voice.voice_rate.clamp(-10, 10);
     let mut script = format!(
         "$ProgressPreference='SilentlyContinue'\n\
@@ -362,7 +387,7 @@ pub fn speak_text(text: &str, voice: &VoiceConfig) -> Result<(), String> {
          $s.Rate={rate}\n$s.Volume=100\n"
     );
     let name = voice.voice_name.trim().to_string();
-    if !name.is_empty() {
+    if !name.is_empty() && !crate::tts_edge::is_known_voice(&name) {
         script.push_str(&format!(
             "try {{ $s.SelectVoice('{}') }} catch {{ }}\n",
             ps_quote(&name)
@@ -372,9 +397,13 @@ pub fn speak_text(text: &str, voice: &VoiceConfig) -> Result<(), String> {
         "$s.Speak('{}')\n$s.Dispose()",
         ps_quote(&spoken)
     ));
+    run_tracked_powershell(&script, 180)
+}
 
+/// Run a PowerShell command while tracking its PID so barge-in can kill it.
+fn run_tracked_powershell(script: &str, timeout_secs: u64) -> Result<(), String> {
     let mut child = Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
@@ -382,17 +411,58 @@ pub fn speak_text(text: &str, voice: &VoiceConfig) -> Result<(), String> {
 
     ACTIVE_TTS_PID.store(child.id(), Ordering::SeqCst);
     use wait_timeout::ChildExt;
-    let res = child.wait_timeout(std::time::Duration::from_secs(180));
+    let res = child.wait_timeout(std::time::Duration::from_secs(timeout_secs));
     ACTIVE_TTS_PID.store(0, Ordering::SeqCst);
 
     match res {
-        Ok(Some(_)) => Ok(()),
+        Ok(Some(status)) if status.success() => Ok(()),
+        Ok(Some(status)) => Err(format!("TTS exited with {status}")),
         Ok(None) => {
             let _ = child.kill();
             Ok(())
         }
         Err(e) => Err(e.to_string()),
     }
+}
+
+fn edge_tts_enabled(voice: &VoiceConfig) -> bool {
+    match voice.tts.trim().to_ascii_lowercase().as_str() {
+        // Piper is not wired yet; keep the local path available.
+        "piper" => false,
+        // Older configs defaulted to SAPI with no voice selected. Treat that
+        // as "best available" so the neural voice wins, but honor a deliberate
+        // local voice choice.
+        "sapi" => {
+            let name = voice.voice_name.trim();
+            name.is_empty() || name.starts_with("en-") || crate::tts_edge::is_known_voice(name)
+        }
+        _ => true,
+    }
+}
+
+fn edge_voice_id(voice: &VoiceConfig) -> &str {
+    let name = voice.voice_name.trim();
+    if name.starts_with("en-") {
+        name
+    } else {
+        crate::tts_edge::DEFAULT_VOICE
+    }
+}
+
+/// Synthesize a WAV with Edge neural TTS from synchronous code.
+fn synthesize_edge_wav(text: &str, voice: &VoiceConfig) -> Result<Vec<u8>, String> {
+    let text = text.to_string();
+    let voice_id = edge_voice_id(voice).to_string();
+    let rate = (voice.voice_rate.clamp(-10, 10)) * 6;
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())?;
+        runtime.block_on(crate::tts_edge::synthesize_wav(&text, &voice_id, rate))
+    })
+    .join()
+    .map_err(|_| "Edge TTS worker panicked".to_string())?
 }
 
 /// Synthesize speech into a `.wav` file (for Telegram voice-note replies).
@@ -402,13 +472,20 @@ pub fn synthesize_to_wav(text: &str, wav_path: &Path, voice: &VoiceConfig) -> Re
     if spoken.trim().is_empty() {
         return Err("Empty speech text".into());
     }
+    if edge_tts_enabled(voice) {
+        if let Ok(wav) = synthesize_edge_wav(&spoken, voice) {
+            if std::fs::write(wav_path, &wav).is_ok() {
+                return Ok(());
+            }
+        }
+    }
     let rate = voice.voice_rate.clamp(-10, 10);
     let mut script = format!(
         "Add-Type -AssemblyName System.Speech\n\
          $s=New-Object System.Speech.Synthesis.SpeechSynthesizer\n\
          $s.Rate={rate}\n$s.Volume=100\n"
     );
-    if !voice.voice_name.trim().is_empty() {
+    if !voice.voice_name.trim().is_empty() && !crate::tts_edge::is_known_voice(voice.voice_name.trim()) {
         script.push_str(&format!(
             "try {{ $s.SelectVoice('{}') }} catch {{ }}\n",
             ps_quote(voice.voice_name.trim())

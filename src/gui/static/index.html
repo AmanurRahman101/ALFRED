@@ -12,14 +12,19 @@
   <a class="skip-link" href="#chatInput">Skip to composer</a>
 
   <!-- Icon set -->
-  <svg style="display: none;" xmlns="http://www.w3.org/2000/svg">
-    <!-- Official ALFRED mark: the TUI bow tie. -->
+  <svg width="0" height="0" style="position: absolute; width: 0; height: 0; overflow: hidden;" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <!-- Official ALFRED mark: 3D-faceted Agent-Butler bow tie & collar silhouette. -->
     <symbol id="icon-bowtie" viewBox="0 0 64 48">
-      <g transform="translate(0 -8)">
-        <path fill="currentColor" d="M30 32 L11 20 C8.2 18.2 5.2 20.2 6 23.4 L9.2 32 L6 40.6 C5.2 43.8 8.2 45.8 11 44 Z"/>
-        <path fill="currentColor" d="M34 32 L53 20 C55.8 18.2 58.8 20.2 58 23.4 L54.8 32 L58 40.6 C58.8 43.8 55.8 45.8 53 44 Z"/>
-        <rect fill="currentColor" x="28" y="25" width="8" height="14" rx="2.4"/>
-      </g>
+      <path fill="currentColor" opacity="0.16" d="M17 8 L28 21 L32 38 L36 21 L47 8 L40.5 8 L32 17.5 L23.5 8 Z"/>
+      <path fill="currentColor" d="M28 21.5 L11.5 10 C8.7 8 5.7 10 6.7 13.3 L10.2 24 L6.7 34.7 C5.7 38 8.7 40 11.5 38 L28 26.5 Z"/>
+      <path fill="#ffffff" opacity="0.34" d="M28 21.5 L11.5 10 C9.6 8.7 7.4 9.5 6.8 11.8 L15.2 20.4 L28 23 Z"/>
+      <path fill="#09090b" opacity="0.32" d="M28 26.5 L11.5 38 C9.6 39.3 7.4 38.5 6.8 36.2 L15.2 27.6 L28 25 Z"/>
+      <path fill="currentColor" d="M36 21.5 L52.5 10 C55.3 8 58.3 10 57.3 13.3 L53.8 24 L57.3 34.7 C58.3 38 55.3 40 52.5 38 L36 26.5 Z"/>
+      <path fill="#ffffff" opacity="0.34" d="M36 21.5 L52.5 10 C54.4 8.7 56.6 9.5 57.2 11.8 L48.8 20.4 L36 23 Z"/>
+      <path fill="#09090b" opacity="0.32" d="M36 26.5 L52.5 38 C54.4 39.3 56.6 38.5 57.2 36.2 L48.8 27.6 L36 25 Z"/>
+      <polygon fill="currentColor" points="28,17.2 32,15.5 36,17.2 36.4,30.8 32,32.5 27.6,30.8"/>
+      <polygon fill="#ffffff" opacity="0.28" points="28,17.2 32,15.5 36,17.2 32,20.2"/>
+      <polygon fill="#0b0b0e" opacity="0.88" points="32,19.4 34.3,24 32,28.6 29.7,24"/>
     </symbol>
     <symbol id="icon-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <polyline points="4 17 10 11 4 5"></polyline>
@@ -178,6 +183,51 @@
     <symbol id="icon-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
       <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
     </symbol>
+    <symbol id="icon-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <line x1="3" y1="10" x2="3" y2="14"></line>
+      <line x1="7" y1="7" x2="7" y2="17"></line>
+      <line x1="11" y1="4" x2="11" y2="20"></line>
+      <line x1="15" y1="7" x2="15" y2="17"></line>
+      <line x1="19" y1="10" x2="19" y2="14"></line>
+    </symbol>
+
+    <!-- Harness marks. Each is a distinct, recognizable silhouette that
+         inherits currentColor so it can sit on any surface or accent state. -->
+    <symbol id="logo-alfred" viewBox="0 0 64 48">
+      <path fill="currentColor" opacity="0.16" d="M17 8 L28 21 L32 38 L36 21 L47 8 L40.5 8 L32 17.5 L23.5 8 Z"/>
+      <path fill="currentColor" d="M28 21.5 L11.5 10 C8.7 8 5.7 10 6.7 13.3 L10.2 24 L6.7 34.7 C5.7 38 8.7 40 11.5 38 L28 26.5 Z"/>
+      <path fill="#ffffff" opacity="0.34" d="M28 21.5 L11.5 10 C9.6 8.7 7.4 9.5 6.8 11.8 L15.2 20.4 L28 23 Z"/>
+      <path fill="#09090b" opacity="0.32" d="M28 26.5 L11.5 38 C9.6 39.3 7.4 38.5 6.8 36.2 L15.2 27.6 L28 25 Z"/>
+      <path fill="currentColor" d="M36 21.5 L52.5 10 C55.3 8 58.3 10 57.3 13.3 L53.8 24 L57.3 34.7 C58.3 38 55.3 40 52.5 38 L36 26.5 Z"/>
+      <path fill="#ffffff" opacity="0.34" d="M36 21.5 L52.5 10 C54.4 8.7 56.6 9.5 57.2 11.8 L48.8 20.4 L36 23 Z"/>
+      <path fill="#09090b" opacity="0.32" d="M36 26.5 L52.5 38 C54.4 39.3 56.6 38.5 57.2 36.2 L48.8 27.6 L36 25 Z"/>
+      <polygon fill="currentColor" points="28,17.2 32,15.5 36,17.2 36.4,30.8 32,32.5 27.6,30.8"/>
+      <polygon fill="#0b0b0e" opacity="0.88" points="32,19.4 34.3,24 32,28.6 29.7,24"/>
+    </symbol>
+    <symbol id="logo-agy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2.8 21 20H3L12 2.8Z"></path>
+      <path d="M7.4 15.4h9.2"></path>
+      <circle cx="18.8" cy="5.4" r="1.4" fill="currentColor" stroke="none"></circle>
+    </symbol>
+    <symbol id="logo-claude" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <path d="M12 2.4v19.2M2.4 12h19.2M5.2 5.2l13.6 13.6M18.8 5.2 5.2 18.8"></path>
+      <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none"></circle>
+    </symbol>
+    <symbol id="logo-codex" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+      <path d="M12 2.6 20.2 7.3v9.4L12 21.4 3.8 16.7V7.3L12 2.6Z"></path>
+      <path d="M12 7.1l4.2 2.4v4.9L12 16.9l-4.2-2.5V9.5L12 7.1Z"></path>
+    </symbol>
+    <symbol id="logo-cursor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+      <path d="M12 2.2 21 7.2v9.6l-9 5-9-5V7.2l9-5Z"></path>
+      <path d="M12 2.2v10.1l9-5.1M12 12.3l-9-5.1M12 12.3v9.5"></path>
+    </symbol>
+    <symbol id="logo-hermes" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 4v16M15 4v16M9 12h6"></path>
+      <path d="M9 6.2 4.2 8.4l3.6 1.2M15 6.2l4.8 2.2-3.6 1.2M9 17.8l-4.2-1.6M15 17.8l4.2-1.6"></path>
+    </symbol>
+    <symbol id="logo-opencode" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m8 6-5 6 5 6M16 6l5 6-5 6M14 4l-4 16"></path>
+    </symbol>
   </svg>
 
   <div class="app-shell" id="appShell">
@@ -185,37 +235,87 @@
     <aside class="sidebar" id="sidebar" aria-label="Sessions and status">
       <div class="sidebar-top">
         <div class="brand-row">
-          <div class="brand-mark">
-            <svg class="brand-icon" aria-hidden="true"><use href="#icon-bowtie"></use></svg>
+          <div class="brand-mark" aria-hidden="true">
+            <svg class="brand-icon" viewBox="0 0 64 48" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="sbGoldGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#fffbe6"/>
+                  <stop offset="50%" stop-color="#f9f1a5"/>
+                  <stop offset="100%" stop-color="#c39a22"/>
+                </linearGradient>
+              </defs>
+              <path fill="#1d1d24" d="M17 7 L28 21 L32 39 L36 21 L47 7 L40.5 7 L32 17 L23.5 7 Z"/>
+              <path fill="url(#sbGoldGrad)" d="M28 21.5 L11.5 10 C8.7 8 5.7 10 6.7 13.3 L10.2 24 L6.7 34.7 C5.7 38 8.7 40 11.5 38 L28 26.5 Z"/>
+              <path fill="#fffef2" opacity="0.48" d="M28 21.5 L11.5 10 C9.6 8.7 7.4 9.5 6.8 11.8 L15.2 20.4 L28 23 Z"/>
+              <path fill="#5d4607" opacity="0.48" d="M28 26.5 L11.5 38 C9.6 39.3 7.4 38.5 6.8 36.2 L15.2 27.6 L28 25 Z"/>
+              <path fill="url(#sbGoldGrad)" d="M36 21.5 L52.5 10 C55.3 8 58.3 10 57.3 13.3 L53.8 24 L57.3 34.7 C58.3 38 55.3 40 52.5 38 L36 26.5 Z"/>
+              <path fill="#fffef2" opacity="0.48" d="M36 21.5 L52.5 10 C54.4 8.7 56.6 9.5 57.2 11.8 L48.8 20.4 L36 23 Z"/>
+              <path fill="#5d4607" opacity="0.48" d="M36 26.5 L52.5 38 C54.4 39.3 56.6 38.5 57.2 36.2 L48.8 27.6 L36 25 Z"/>
+              <polygon fill="url(#sbGoldGrad)" points="28,17.2 32,15.5 36,17.2 36.4,30.8 32,32.5 27.6,30.8"/>
+              <polygon fill="#0d0d11" stroke="#f9f1a5" stroke-opacity="0.55" stroke-width="0.7" points="32,19.4 34.3,24 32,28.6 29.7,24"/>
+            </svg>
           </div>
           <div class="brand-text">
-            <span class="brand-name">ALFRED</span>
-            <span class="brand-sub">COMMAND CENTER</span>
+            <div class="brand-lockup-row">
+              <span class="brand-name">ALFRED</span>
+              <span class="brand-harness-badge">HARNESS</span>
+            </div>
+            <span class="brand-sub sr-only">COMMAND CENTER</span>
           </div>
           <button class="icon-btn sidebar-mobile-close" id="btnCloseSidebar" aria-label="Close sidebar">
             <svg class="icon-sm" aria-hidden="true"><use href="#icon-x"></use></svg>
           </button>
         </div>
 
-        <button class="btn-new-chat" id="btnNewChat" type="button">
+        <button class="btn-new-chat btn-new-session-cta" id="btnNewChat" type="button" title="Start a new session (Ctrl+N)">
           <span class="btn-content">
-            <svg class="icon-sm" aria-hidden="true"><use href="#icon-plus"></use></svg>
-            <span>New chat</span>
+            <svg class="icon-sm cta-plus-icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
+            <span>New Session</span>
           </span>
           <kbd class="kbd-subtle">Ctrl+N</kbd>
         </button>
 
-        <div class="filter-box">
-          <svg class="icon-xs" aria-hidden="true"><use href="#icon-search"></use></svg>
-          <input type="search" id="sessionFilterInput" placeholder="Search sessions" aria-label="Search sessions">
+        <nav class="sidebar-quick-nav" aria-label="Quick navigation">
+          <button class="quick-nav-item" id="btnSidebarNavFleet" type="button">
+            <svg class="icon-xs quick-nav-icon" aria-hidden="true"><use href="#icon-fleet"></use></svg>
+            <span class="quick-nav-label">Agent Fleet</span>
+            <span class="quick-nav-badge" id="sidebarFleetBadge" hidden>0</span>
+          </button>
+          <button class="quick-nav-item" id="btnSidebarNavScreen" type="button">
+            <svg class="icon-xs quick-nav-icon" aria-hidden="true"><use href="#icon-screen"></use></svg>
+            <span class="quick-nav-label">Screen &amp; Browser</span>
+            <span class="quick-nav-pill">Live</span>
+          </button>
+          <button class="quick-nav-item" id="btnSidebarNavTools" type="button">
+            <svg class="icon-xs quick-nav-icon" aria-hidden="true"><use href="#icon-command"></use></svg>
+            <span class="quick-nav-label">Commands &amp; Tools</span>
+            <kbd class="quick-nav-kbd">Ctrl+K</kbd>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-section-row workspaces-header-bar">
+        <span class="sidebar-section-label" title="Projects and recent sessions">Workspaces</span>
+        <div class="workspaces-actions">
+          <button class="icon-btn workspaces-action-btn" id="btnToggleSessionSearch" type="button" title="Search sessions" aria-label="Search sessions" aria-expanded="false" aria-controls="sidebarSearchWrap">
+            <svg class="icon-xs" aria-hidden="true"><use href="#icon-search"></use></svg>
+          </button>
+          <button class="icon-btn workspaces-action-btn" id="btnRefreshSessions" type="button" title="Refresh projects &amp; chats" aria-label="Refresh sessions">
+            <svg class="icon-xs" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+          </button>
+          <button class="icon-btn workspaces-action-btn" id="btnWorkspaceNewChat" type="button" title="New session in active project (Ctrl+N)" aria-label="New session">
+            <svg class="icon-xs" aria-hidden="true"><use href="#icon-plus"></use></svg>
+          </button>
         </div>
       </div>
 
-      <div class="sidebar-section-row">
-        <span class="sidebar-section-label">Projects</span>
-        <button class="icon-btn" id="btnRefreshSessions" title="Refresh projects & chats" aria-label="Refresh sessions">
-          <svg class="icon-xs" aria-hidden="true"><use href="#icon-refresh"></use></svg>
-        </button>
+      <div class="sidebar-search-collapsible" id="sidebarSearchWrap">
+        <div class="sidebar-search-inner">
+          <div class="filter-box">
+            <svg class="icon-xs" aria-hidden="true"><use href="#icon-search"></use></svg>
+            <input type="search" id="sessionFilterInput" placeholder="Filter workspaces &amp; sessions…" aria-label="Search sessions">
+          </div>
+        </div>
       </div>
 
       <div class="sessions-scroll" id="sessionsTreeList" aria-busy="false">
@@ -225,7 +325,7 @@
       <div class="sidebar-footer">
         <div class="harness-switcher" id="harnessSwitcher">
           <button class="harness-current" id="btnHarnessMenu">
-            <span class="harness-badge" id="activeHarnessBadge">A</span>
+            <span class="harness-badge" id="activeHarnessBadge"><svg class="harness-logo" aria-hidden="true"><use href="#logo-alfred"></use></svg></span>
             <span class="harness-meta">
               <span class="harness-name" id="currentHarnessName">ALFRED</span>
               <span class="harness-sub" id="activeHarnessInfo">Native runtime</span>
@@ -236,37 +336,37 @@
           <div class="harness-menu" id="harnessMenu">
             <div class="harness-menu-label">Switch workspace</div>
             <button class="rail-item active" data-harness="alfred" title="ALFRED Native">
-              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-terminal"></use></svg></span>
+              <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-alfred"></use></svg></span>
               <span class="rail-name">ALFRED</span>
               <span class="rail-dot dot-online"></span>
             </button>
             <button class="rail-item" data-harness="agy" title="Antigravity">
-              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-rocket"></use></svg></span>
+              <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-agy"></use></svg></span>
               <span class="rail-name">Antigravity</span>
               <span class="rail-dot dot-idle"></span>
             </button>
             <button class="rail-item" data-harness="claude" title="Claude Code">
-              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-code"></use></svg></span>
+              <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-claude"></use></svg></span>
               <span class="rail-name">Claude Code</span>
               <span class="rail-dot dot-idle"></span>
             </button>
             <button class="rail-item" data-harness="codex" title="Codex">
-              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-brain"></use></svg></span>
+              <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-codex"></use></svg></span>
               <span class="rail-name">Codex</span>
               <span class="rail-dot dot-idle"></span>
             </button>
             <button class="rail-item" data-harness="cursor" title="Cursor">
-              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-cursor"></use></svg></span>
+              <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-cursor"></use></svg></span>
               <span class="rail-name">Cursor</span>
               <span class="rail-dot dot-idle"></span>
             </button>
             <button class="rail-item" data-harness="hermes" title="Hermes">
-              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-zap"></use></svg></span>
+              <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-hermes"></use></svg></span>
               <span class="rail-name">Hermes</span>
               <span class="rail-dot dot-idle"></span>
             </button>
             <button class="rail-item" data-harness="opencode" title="OpenCode">
-              <span class="rail-icon"><svg class="icon-sm"><use href="#icon-layers"></use></svg></span>
+              <span class="rail-icon"><svg class="harness-logo" aria-hidden="true"><use href="#logo-opencode"></use></svg></span>
               <span class="rail-name">OpenCode</span>
               <span class="rail-dot dot-idle"></span>
             </button>
@@ -364,16 +464,92 @@
       <section class="messages-plane" id="messagesPlane">
         <div class="empty-state" id="emptyState">
           <div class="alfred-crest">
-            <div class="crest-bowtie" aria-hidden="true">
-              <span class="crest-motif">^v^</span>
-              <svg class="icon-bowtie-hero"><use href="#icon-bowtie"></use></svg>
-              <span class="crest-motif">^v^</span>
+            <div class="alfred-emblem-stage" aria-hidden="true">
+              <span class="emblem-wing-rule"></span>
+              <div class="alfred-emblem-card">
+                <svg class="alfred-emblem-svg" viewBox="0 0 120 78" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <linearGradient id="heroGoldFace" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#fffbe4"/>
+                      <stop offset="48%" stop-color="#f9f1a5"/>
+                      <stop offset="100%" stop-color="#c39a22"/>
+                    </linearGradient>
+                    <linearGradient id="heroGoldBevel" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.72"/>
+                      <stop offset="100%" stop-color="#f9f1a5" stop-opacity="0.08"/>
+                    </linearGradient>
+                    <linearGradient id="heroLapel" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#262630"/>
+                      <stop offset="100%" stop-color="#111116"/>
+                    </linearGradient>
+                    <linearGradient id="heroSheenSweep" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+                      <stop offset="50%" stop-color="#fffef0" stop-opacity="0.58"/>
+                      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+                    </linearGradient>
+                    <clipPath id="heroTieClip">
+                      <path d="M53 33.5 L20 12.5 C14.5 9 9 12.6 10.8 18.8 L17.6 39 L10.8 59.2 C9 65.4 14.5 69 20 65.5 L53 44.5 Z"/>
+                      <path d="M67 33.5 L100 12.5 C105.5 9 111 12.6 109.2 18.8 L102.4 39 L109.2 59.2 C111 65.4 105.5 69 100 65.5 L67 44.5 Z"/>
+                      <polygon points="52.5,26 60,22.8 67.5,26 68.3,52 60,55.2 51.7,52"/>
+                    </clipPath>
+                  </defs>
+                  <!-- Precision crest ring -->
+                  <circle cx="60" cy="39" r="35" fill="none" stroke="#f9f1a5" stroke-opacity="0.16" stroke-width="1" stroke-dasharray="2 5"/>
+                  <circle cx="60" cy="39" r="28" fill="none" stroke="#f9f1a5" stroke-opacity="0.08" stroke-width="1"/>
+                  <!-- Tailored tuxedo V-collar silhouette -->
+                  <path fill="url(#heroLapel)" stroke="#3a3a46" stroke-width="0.8" d="M31 8 L53 34 L60 70 L67 34 L89 8 L76 8 L60 27 L44 8 Z"/>
+                  <!-- Crisp white-gold collar tips -->
+                  <path fill="none" stroke="#f9f1a5" stroke-opacity="0.28" stroke-width="1" d="M38 11 L52 28 M82 11 L68 28"/>
+                  <!-- Left satin bow wing -->
+                  <path fill="url(#heroGoldFace)" d="M53 33.5 L20 12.5 C14.5 9 9 12.6 10.8 18.8 L17.6 39 L10.8 59.2 C9 65.4 14.5 69 20 65.5 L53 44.5 Z"/>
+                  <path fill="url(#heroGoldBevel)" d="M53 33.5 L20 12.5 C16.3 10.2 12 11.7 11.1 15.8 L27.5 31.8 L53 36.2 Z"/>
+                  <path fill="#4a3706" opacity="0.5" d="M53 44.5 L20 65.5 C16.3 67.8 12 66.3 11.1 62.2 L27.5 46.2 L53 41.8 Z"/>
+                  <path fill="#5d4607" opacity="0.28" d="M17.6 39 L52 36.5 L52 41.5 Z"/>
+                  <!-- Right satin bow wing -->
+                  <path fill="url(#heroGoldFace)" d="M67 33.5 L100 12.5 C105.5 9 111 12.6 109.2 18.8 L102.4 39 L109.2 59.2 C111 65.4 105.5 69 100 65.5 L67 44.5 Z"/>
+                  <path fill="url(#heroGoldBevel)" d="M67 33.5 L100 12.5 C103.7 10.2 108 11.7 108.9 15.8 L92.5 31.8 L67 36.2 Z"/>
+                  <path fill="#4a3706" opacity="0.5" d="M67 44.5 L100 65.5 C103.7 67.8 108 66.3 108.9 62.2 L92.5 46.2 L67 41.8 Z"/>
+                  <path fill="#5d4607" opacity="0.28" d="M102.4 39 L68 36.5 L68 41.5 Z"/>
+                  <!-- Faceted tuxedo center clasp -->
+                  <polygon fill="url(#heroGoldFace)" stroke="#fffbe6" stroke-width="0.9" stroke-opacity="0.72" points="52.5,26 60,22.8 67.5,26 68.3,52 60,55.2 51.7,52"/>
+                  <polygon fill="#ffffff" opacity="0.32" points="52.5,26 60,22.8 67.5,26 60,31.2"/>
+                  <polygon fill="#0b0b0f" stroke="#f9f1a5" stroke-width="0.85" stroke-opacity="0.65" points="60,30.2 64.5,39 60,47.8 55.5,39"/>
+                  <!-- Animated specular sheen sweep -->
+                  <g clip-path="url(#heroTieClip)">
+                    <rect class="alfred-emblem-sheen" x="-45" y="0" width="38" height="82" transform="skewX(-22)" fill="url(#heroSheenSweep)"/>
+                  </g>
+                </svg>
+              </div>
+              <span class="emblem-wing-rule"></span>
             </div>
-            <pre class="crest-wordmark" aria-hidden="true">    ████   ██      ██████  █████   ██████  █████ 
-   ██  ██  ██      ██      ██  ██  ██      ██  ██
-   ██████  ██      █████   █████   █████   ██  ██
-   ██  ██  ██      ██      ██ ██   ██      ██  ██
-   ██  ██  ██████  ██      ██  ██  ██████  █████ </pre>
+
+            <div class="alfred-brand-lockup" aria-hidden="true">
+              <svg class="alfred-wordmark-svg" viewBox="0 0 256 38" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="alfredWordGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#fffef2"/>
+                    <stop offset="55%" stop-color="#f9f1a5"/>
+                    <stop offset="100%" stop-color="#caa42f"/>
+                  </linearGradient>
+                </defs>
+                <g fill="url(#alfredWordGrad)" fill-rule="evenodd">
+                  <!-- A -->
+                  <path d="M4 34 L16.5 4 L23.5 4 L36 34 L29.8 34 L26.5 25.6 L13.5 25.6 L10.2 34 Z M20 10.6 L15.4 21 L24.6 21 Z"/>
+                  <!-- L -->
+                  <path d="M50 4 L55.6 4 L55.6 28.8 L76 28.8 L76 34 L50 34 Z"/>
+                  <!-- F -->
+                  <path d="M90 4 L118 4 L116.2 9.2 L95.6 9.2 L95.6 16.6 L112 16.6 L112 21.6 L95.6 21.6 L95.6 34 L90 34 Z"/>
+                  <!-- R -->
+                  <path d="M132 4 L151.2 4 C158.6 4 162.6 8 162.6 13.5 C162.6 18 159.1 21.3 153.2 22.3 L163 34 L156.2 34 L147.2 22.8 L137.6 22.8 L137.6 34 L132 34 Z M137.6 9 L150.5 9 C154.8 9 157 10.9 157 13.5 C157 16.1 154.8 18 150.5 18 L137.6 18 Z"/>
+                  <!-- E -->
+                  <path d="M177 4 L205 4 L203.2 9.2 L182.6 9.2 L182.6 16.4 L199 16.4 L199 21.4 L182.6 21.4 L182.6 28.8 L205 28.8 L205 34 L177 34 Z"/>
+                  <!-- D -->
+                  <path d="M219 4 L234.6 4 C244.8 4 251 10.1 251 19 C251 27.9 244.8 34 234.6 34 L219 34 Z M224.6 9.2 L234 9.2 C241.2 9.2 245.3 12.9 245.3 19 C245.3 25.1 241.2 28.8 234 28.8 L224.6 28.8 Z"/>
+                </g>
+              </svg>
+              <span class="hero-harness-pill">HARNESS</span>
+            </div>
+
             <h2 class="empty-title" id="emptyTitle">Good evening, Sir.</h2>
             <p class="empty-desc">At your service. Ask me to build, inspect, or automate anything on this machine.</p>
 
@@ -549,6 +725,7 @@
                 </div>
                 <div class="composer-pill" id="pillHarness" title="Active harness">
                   <span class="status-indicator-dot dot-online"></span>
+                  <span class="pill-harness-logo" id="pillHarnessLogo"><svg class="harness-logo" aria-hidden="true"><use href="#logo-alfred"></use></svg></span>
                   <span class="pill-val" id="pillHarnessName">ALFRED</span>
                 </div>
                 <button class="composer-pill pill-brain" id="btnBrainPicker" title="Switch brain / model (Ctrl+M)" aria-label="Switch brain or model" aria-haspopup="dialog">
@@ -743,28 +920,91 @@
         </div>
       </div>
 
-      <!-- Screen -->
+      <!-- Screen / computer use -->
       <div class="drawer-content tab-pane" id="paneScreen" role="tabpanel" aria-labelledby="tabScreen">
-        <div class="screen-controls">
-          <select id="screenWindowSelect" class="screen-select" aria-label="Capture target">
-            <option value="">Entire desktop</option>
-          </select>
-          <button class="btn-subtle capture-toggle" id="btnToggleCapture" type="button">Start capture</button>
-          <button class="btn-emergency-stop" id="btnEmergencyStop" title="Stop all supervised agents" aria-label="Stop all supervised agents">
-            <svg class="icon-xs" aria-hidden="true"><use href="#icon-stop"></use></svg>
-            <span>Stop all</span>
-          </button>
-        </div>
-        <div class="capture-indicator" id="screenCaptureState" role="status" aria-live="polite">
-          <span class="status-indicator-dot dot-idle"></span>
-          <span>Capture idle — start explicitly to preview this desktop.</span>
-        </div>
-        <div class="screen-canvas-wrap">
-          <img id="screenPreviewImg" class="screen-preview-img" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Screen capture preview" hidden>
-          <div class="screen-loading" id="screenLoading">Preview off: start capture to view this desktop.</div>
-        </div>
-        <div class="screen-audit-log" id="screenAuditLog">
-          <div class="audit-item">Ready for computer-use tasks. Explicit approval required.</div>
+        <div class="cu-console">
+          <header class="cu-head">
+            <div class="cu-target">
+              <span class="cu-kicker">COMPUTER</span>
+              <div class="cu-target-row">
+                <select id="screenWindowSelect" class="cu-select" aria-label="Capture target">
+                  <option value="">Entire desktop</option>
+                </select>
+                <button class="cu-icon-btn" id="btnScreenRefresh" type="button" title="Refresh window list" aria-label="Refresh window list">
+                  <svg class="icon-xs" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+                </button>
+              </div>
+            </div>
+            <div class="cu-actions">
+              <button class="cu-ghost" id="btnScreenFocus" type="button" title="Bring the captured window to the front">Focus</button>
+              <button class="cu-primary" id="btnToggleCapture" type="button">Start capture</button>
+            </div>
+          </header>
+
+          <div class="cu-status" id="screenCaptureState" role="status" aria-live="polite">
+            <span class="status-indicator-dot dot-idle"></span>
+            <span>Capture idle — start to preview this desktop.</span>
+          </div>
+
+          <div class="cu-surface" id="screenSurface">
+            <img id="screenPreviewImg" class="cu-frame" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Live screen capture" hidden draggable="false">
+            <div class="screen-loading" id="screenLoading">Preview off: start capture to view this desktop.</div>
+            <div class="cu-hud" aria-hidden="true">
+              <span class="cu-hud-item" id="screenHudFps">— fps</span>
+              <span class="cu-hud-item" id="screenHudLatency">— ms</span>
+              <span class="cu-hud-item" id="screenHudSize">—</span>
+            </div>
+            <span class="cu-target-tag" id="screenHudTarget">Desktop</span>
+            <div class="cu-cursor" id="screenCursor" hidden aria-hidden="true">
+              <span class="cu-cursor-dot"></span>
+            </div>
+          </div>
+
+          <div class="cu-controls">
+            <label class="cu-field">
+              <span>QUALITY</span>
+              <select id="screenQuality" aria-label="Stream quality">
+                <option value="fast">Fast</option>
+                <option value="balanced" selected>Balanced</option>
+                <option value="sharp">Sharp</option>
+              </select>
+            </label>
+            <label class="cu-field">
+              <span>RATE</span>
+              <select id="screenFps" aria-label="Capture rate">
+                <option value="6">6 fps</option>
+                <option value="10" selected>10 fps</option>
+                <option value="15">15 fps</option>
+                <option value="24">24 fps</option>
+              </select>
+            </label>
+            <button class="cu-chip is-on" id="btnScreenFit" type="button" aria-pressed="true" title="Fit the frame to the pane">Fit</button>
+            <span class="cu-hint">Click the frame to act · <kbd>Alt</kbd>click = right click</span>
+          </div>
+
+          <div class="cu-input-row">
+            <input id="screenTypeInput" class="cu-input" type="text" placeholder="Type into the target window…" autocomplete="off" spellcheck="false" aria-label="Type into the captured window">
+            <button class="cu-send" id="btnScreenType" type="button" title="Send text to the focused window">Send</button>
+          </div>
+          <div class="cu-keys" aria-label="Send a key to the target window">
+            <button class="cu-key" data-screen-key="enter" type="button">Enter</button>
+            <button class="cu-key" data-screen-key="esc" type="button">Esc</button>
+            <button class="cu-key" data-screen-key="tab" type="button">Tab</button>
+            <button class="cu-key" data-screen-key="ctrl+l" type="button">Ctrl L</button>
+            <button class="cu-key" data-screen-key="ctrl+c" type="button">Ctrl C</button>
+            <button class="cu-key" data-screen-key="ctrl+v" type="button">Ctrl V</button>
+          </div>
+
+          <div class="cu-log" id="screenAuditLog" role="log" aria-live="polite">
+            <div class="audit-item">Ready for computer-use tasks. Explicit approval required.</div>
+          </div>
+
+          <footer class="cu-foot">
+            <button class="btn-emergency-stop" id="btnEmergencyStop" title="Stop all supervised agents" aria-label="Stop all supervised agents">
+              <svg class="icon-xs" aria-hidden="true"><use href="#icon-stop"></use></svg>
+              <span>Stop all</span>
+            </button>
+          </footer>
         </div>
       </div>
 
@@ -887,6 +1127,94 @@
         <span><kbd>Enter</kbd> run</span>
         <span><kbd>Tab</kbd> complete</span>
         <span><kbd>Esc</kbd> close</span>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- Voice console: dictation and full-duplex conversation -->
+  <dialog class="voice-overlay" id="voiceOverlay" aria-labelledby="voiceTitle">
+    <div class="voice-stage">
+      <canvas class="voice-canvas" id="voiceCanvas" aria-hidden="true"></canvas>
+
+      <header class="voice-head">
+        <div class="voice-brand">
+          <span class="voice-brand-mark">
+            <svg class="brand-icon" aria-hidden="true"><use href="#icon-bowtie"></use></svg>
+          </span>
+          <span class="voice-brand-copy">
+            <span class="voice-kicker">ALFRED // VOICE</span>
+            <span class="voice-title" id="voiceTitle">Speak. I'll handle the rest.</span>
+          </span>
+        </div>
+        <div class="voice-head-actions">
+          <label class="voice-select" title="Neural voice">
+            <span>VOICE</span>
+            <select id="voiceVoiceSelect" aria-label="ALFRED voice"></select>
+          </label>
+          <button class="voice-close" id="btnVoiceClose" type="button" aria-label="Close voice console">
+            <svg class="icon-sm" aria-hidden="true"><use href="#icon-x"></use></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="voice-modes" role="tablist" aria-label="Voice mode">
+        <button class="voice-mode" data-voice-mode="dictate" id="voiceModeDictate" type="button" role="tab" aria-selected="false">
+          <span class="voice-mode-icon"><svg class="icon-sm" aria-hidden="true"><use href="#icon-mic"></use></svg></span>
+          <span class="voice-mode-copy">
+            <strong>Dictate</strong>
+            <small>Speak once. The words land in your composer, ready to edit.</small>
+          </span>
+          <span class="voice-mode-key">D</span>
+        </button>
+        <button class="voice-mode" data-voice-mode="conversation" id="voiceModeConversation" type="button" role="tab" aria-selected="false">
+          <span class="voice-mode-icon"><svg class="icon-sm" aria-hidden="true"><use href="#icon-wave"></use></svg></span>
+          <span class="voice-mode-copy">
+            <strong>Conversation</strong>
+            <small>Talk it through. ALFRED answers aloud and keeps working.</small>
+          </span>
+          <span class="voice-mode-key">C</span>
+        </button>
+      </div>
+
+      <section class="voice-presence" id="voicePresence" data-phase="idle" aria-live="polite">
+        <div class="voice-orb-wrap" aria-hidden="true">
+          <span class="voice-ring voice-ring-a"></span>
+          <span class="voice-ring voice-ring-b"></span>
+          <span class="voice-ring voice-ring-c"></span>
+          <div class="voice-orb">
+            <svg class="voice-orb-mark"><use href="#icon-bowtie"></use></svg>
+          </div>
+          <div class="voice-eq" id="voiceEq">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+        </div>
+        <div class="voice-state">
+          <span class="voice-phase" id="voicePhase">Ready when you are</span>
+          <span class="voice-hint" id="voiceHint">Press start, then speak naturally. I'll stop when you pause.</span>
+        </div>
+      </section>
+
+      <section class="voice-transcript" id="voiceTranscript" hidden>
+        <div class="voice-line voice-line-user">
+          <span class="voice-speaker">YOU</span>
+          <p id="voiceHeardText"></p>
+        </div>
+        <div class="voice-line voice-line-alfred">
+          <span class="voice-speaker">ALFRED</span>
+          <p id="voiceReplyText"></p>
+        </div>
+      </section>
+
+      <footer class="voice-controls">
+        <button class="voice-auto" id="btnVoiceAutoListen" type="button" aria-pressed="true" title="Listen again after each answer">
+          <span class="voice-auto-dot" aria-hidden="true"></span>
+          Auto-listen
+        </button>
+        <button class="voice-action" id="btnVoiceAction" type="button">
+          <svg class="icon-sm" aria-hidden="true"><use href="#icon-mic"></use></svg>
+          <span id="voiceActionLabel">Start listening</span>
+        </button>
+        <span class="voice-shortcuts"><kbd>Esc</kbd> close <span>·</span> <kbd>Space</kbd> listen / interrupt</span>
       </footer>
     </div>
   </dialog>

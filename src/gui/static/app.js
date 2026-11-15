@@ -29,12 +29,32 @@ class AlfredApp {
       screenPollInterval: null,
       captureActive: false,
       captureObjectUrl: null,
+      screenQuality: 'balanced',
+      screenFps: 10,
+      screenFit: true,
+      screenLatency: null,
+      screenFrameTimes: [],
+      screenOrigin: { x: 0, y: 0 },
+      screenSize: null,
       paletteIndex: 0,
       paletteQuery: '',
       paletteApps: [],
       paletteAppSeq: 0,
       voiceListening: false,
       voiceSession: 0,
+      voiceMode: 'dictate',
+      voiceOverlayOpen: false,
+      voicePhase: 'idle',
+      voiceAutoListen: true,
+      voiceId: 'en-GB-RyanNeural',
+      voiceVoices: [],
+      voiceSpeakSeq: 0,
+      voiceAudio: null,
+      voiceAudioUrl: null,
+      voiceListenTimer: null,
+      voiceCanvasFrame: null,
+      voiceLastHeard: '',
+      voiceLastReply: '',
       slashMenuOpen: false,
       slashQuery: '',
       slashIndex: 0,
@@ -110,6 +130,7 @@ class AlfredApp {
     this.initSettings();
     this.bindDOM();
     this.bindKeyboard();
+    this.initVoiceConsole();
     this.setGreeting();
     this.setConnectionState('connecting');
     this.renderSessionSkeleton();
@@ -208,10 +229,26 @@ class AlfredApp {
     document.getElementById('btnOpenInApp')?.addEventListener('click', () => this.openActiveProjectInApp());
     document.getElementById('btnOpenAppDirect')?.addEventListener('click', () => this.openActiveProjectInApp());
 
-    // Sessions sidebar
+    // Sessions & DeepSeek Harness sidebar navigation
     document.getElementById('btnNewChat')?.addEventListener('click', () => this.createNewChat());
+    document.getElementById('btnWorkspaceNewChat')?.addEventListener('click', () => this.createNewChat());
     document.getElementById('btnRefreshSessions')?.addEventListener('click', () => this.loadSessionsForHarness(this.state.activeHarness));
+    document.getElementById('btnToggleSessionSearch')?.addEventListener('click', () => this.toggleSessionSearch());
     document.getElementById('sessionFilterInput')?.addEventListener('input', (e) => this.filterSessions(e.target.value));
+    document.getElementById('btnSidebarNavFleet')?.addEventListener('click', () => {
+      this.switchDrawerTab('fleet');
+      this.setDrawerOpen(true);
+      if (this.isMobileSidebar()) this.closeSidebar();
+    });
+    document.getElementById('btnSidebarNavScreen')?.addEventListener('click', () => {
+      this.switchDrawerTab('screen');
+      this.setDrawerOpen(true);
+      if (this.isMobileSidebar()) this.closeSidebar();
+    });
+    document.getElementById('btnSidebarNavTools')?.addEventListener('click', () => {
+      if (this.isMobileSidebar()) this.closeSidebar();
+      this.openPalette();
+    });
 
     // Chat composer
     const chatInput = document.getElementById('chatInput');
@@ -268,7 +305,7 @@ class AlfredApp {
       }
     });
 
-    document.getElementById('btnMic')?.addEventListener('click', () => this.toggleVoiceListen());
+    document.getElementById('btnMic')?.addEventListener('click', () => this.openVoiceOverlay());
     document.getElementById('btnVoiceStop')?.addEventListener('click', () => this.stopVoiceListen());
 
     document.getElementById('btnClearChat')?.addEventListener('click', () => this.clearChatView());
@@ -490,8 +527,49 @@ class AlfredApp {
     document.getElementById('btnEmergencyStop')?.addEventListener('click', () => this.emergencyStop());
     document.getElementById('btnStatusStopAll')?.addEventListener('click', () => this.emergencyStop());
     document.getElementById('btnToggleCapture')?.addEventListener('click', () => this.toggleScreenCapture());
-    document.getElementById('screenWindowSelect')?.addEventListener('change', () => {
+    document.getElementById('btnScreenRefresh')?.addEventListener('click', () => {
+      this.screenLog('Refreshing window list…');
+      this.fetchScreenWindows();
+    });
+    document.getElementById('btnScreenFocus')?.addEventListener('click', () => this.focusScreenTarget());
+    document.getElementById('btnScreenFit')?.addEventListener('click', () => this.toggleScreenFit());
+    document.getElementById('btnScreenType')?.addEventListener('click', () => this.sendScreenText());
+    document.getElementById('screenTypeInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        this.sendScreenText();
+      }
+    });
+    document.querySelectorAll('[data-screen-key]').forEach(btn => {
+      btn.addEventListener('click', () => this.pressScreenKey(btn.dataset.screenKey));
+    });
+    document.getElementById('screenQuality')?.addEventListener('change', (e) => {
+      this.state.screenQuality = e.target.value || 'balanced';
+      this.screenLog(`Quality set to ${e.target.value}.`);
       if (this.state.captureActive) this.fetchScreenFrame();
+    });
+    document.getElementById('screenFps')?.addEventListener('change', (e) => {
+      this.state.screenFps = Number(e.target.value) || 10;
+      this.screenLog(`Capture rate set to ${this.state.screenFps} fps.`);
+      this.renderScreenHud();
+    });
+    document.getElementById('screenWindowSelect')?.addEventListener('change', () => {
+      this.state.screenFrameTimes = [];
+      this.state.screenSize = null;
+      this.updateCaptureUI();
+      this.screenLog(`Target: ${this.screenTargetLabel()}`);
+      if (this.state.captureActive) this.fetchScreenFrame();
+    });
+    document.getElementById('screenPreviewImg')?.addEventListener('click', (e) => this.handleScreenClick(e));
+    document.getElementById('screenPreviewImg')?.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.handleScreenClick({
+        altKey: true,
+        button: 0,
+        shiftKey: false,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      });
     });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state.captureActive) {
@@ -569,7 +647,7 @@ class AlfredApp {
 
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'm') {
         e.preventDefault();
-        if (!dialogOpen) this.toggleVoiceListen();
+        if (!dialogOpen) this.openVoiceOverlay();
         return;
       }
 
@@ -1194,6 +1272,15 @@ class AlfredApp {
     }
   }
 
+  harnessLogoId(id) {
+    const known = new Set(['alfred', 'agy', 'claude', 'codex', 'cursor', 'hermes', 'opencode']);
+    return known.has(String(id)) ? `logo-${id}` : 'logo-alfred';
+  }
+
+  harnessLogoSvg(id, className = 'harness-logo') {
+    return `<svg class="${className}" aria-hidden="true"><use href="#${this.harnessLogoId(id)}"></use></svg>`;
+  }
+
   updateHarnessDots() {
     this.state.harnesses.forEach(h => {
       const btn = document.querySelector(`.rail-item[data-harness="${h.id}"]`);
@@ -1226,12 +1313,14 @@ class AlfredApp {
 
     const pillHarnessName = document.getElementById('pillHarnessName');
     if (pillHarnessName) pillHarnessName.textContent = harnessId.toUpperCase();
+    const pillHarnessLogo = document.getElementById('pillHarnessLogo');
+    if (pillHarnessLogo) pillHarnessLogo.innerHTML = this.harnessLogoSvg(harnessId);
 
     const info = this.state.harnesses.find(h => h.id === harnessId);
     const currentNameEl = document.getElementById('currentHarnessName');
     const currentBadgeEl = document.getElementById('activeHarnessBadge');
     if (currentNameEl) currentNameEl.textContent = (info ? info.name : harnessId).toUpperCase();
-    if (currentBadgeEl) currentBadgeEl.textContent = harnessId.charAt(0).toUpperCase();
+    if (currentBadgeEl) currentBadgeEl.innerHTML = this.harnessLogoSvg(harnessId);
 
     const activeInfoEl = document.getElementById('activeHarnessInfo');
     if (activeInfoEl && info) {
@@ -1380,6 +1469,9 @@ class AlfredApp {
       headerEl.appendChild(toggleBtn);
       headerEl.appendChild(actionsEl);
 
+      const accordionEl = document.createElement('div');
+      accordionEl.className = 'session-items-accordion';
+
       const itemsWrap = document.createElement('div');
       itemsWrap.className = 'session-items-wrap';
 
@@ -1511,14 +1603,40 @@ class AlfredApp {
       });
 
       groupEl.appendChild(headerEl);
-      groupEl.appendChild(itemsWrap);
+      accordionEl.appendChild(itemsWrap);
+      groupEl.appendChild(accordionEl);
       listEl.appendChild(groupEl);
+    }
+  }
+
+  toggleSessionSearch() {
+    const wrap = document.getElementById('sidebarSearchWrap');
+    const btn = document.getElementById('btnToggleSessionSearch');
+    const input = document.getElementById('sessionFilterInput');
+    if (!wrap) return;
+    const isOpen = wrap.classList.toggle('is-open');
+    btn?.classList.toggle('is-active', isOpen);
+    btn?.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    if (isOpen) {
+      setTimeout(() => {
+        input?.focus({ preventScroll: true });
+        input?.select?.();
+      }, 60);
+    } else if (input && input.value.trim()) {
+      input.value = '';
+      this.filterSessions('');
     }
   }
 
   filterSessions(query) {
     this.state.sessionQuery = query || '';
     const q = this.state.sessionQuery.toLowerCase().trim();
+    if (q) {
+      document.getElementById('sidebarSearchWrap')?.classList.add('is-open');
+      const btn = document.getElementById('btnToggleSessionSearch');
+      btn?.classList.add('is-active');
+      btn?.setAttribute('aria-expanded', 'true');
+    }
     if (!q) {
       this.renderSessionTree(this.state.sessions);
     } else {
@@ -2410,8 +2528,8 @@ class AlfredApp {
     if (btn) {
       btn.classList.toggle('listening', !!listening);
       btn.setAttribute('aria-pressed', listening ? 'true' : 'false');
-      btn.title = listening ? 'Stop listening (Ctrl+Shift+M)' : 'Talk to ALFRED (Ctrl+Shift+M)';
-      btn.setAttribute('aria-label', listening ? 'Stop listening' : 'Talk to ALFRED');
+      btn.title = listening ? 'Stop listening (Ctrl+Shift+M)' : 'Open voice console (Ctrl+Shift+M)';
+      btn.setAttribute('aria-label', listening ? 'Stop listening' : 'Open voice console');
     }
     const strip = document.getElementById('voiceStrip');
     if (strip) strip.hidden = !listening;
@@ -2422,64 +2540,330 @@ class AlfredApp {
     }
   }
 
-  async toggleVoiceListen() {
-    if (this.state.voiceListening) {
-      await this.stopVoiceListen();
+  // -------------------------------------------------------------------------
+  // Voice console: dictation and full conversation
+  // -------------------------------------------------------------------------
+
+  initVoiceConsole() {
+    try {
+      const storedVoice = localStorage.getItem('alfred.voice.id');
+      if (storedVoice) this.state.voiceId = storedVoice;
+      const storedMode = localStorage.getItem('alfred.voice.mode');
+      if (storedMode === 'conversation' || storedMode === 'dictate') this.state.voiceMode = storedMode;
+      const storedAuto = localStorage.getItem('alfred.voice.autoListen');
+      if (storedAuto === 'false') this.state.voiceAutoListen = false;
+    } catch (_) {
+      // Private mode: keep in-memory defaults.
+    }
+
+    const overlay = document.getElementById('voiceOverlay');
+    if (!overlay) return;
+    overlay.addEventListener('close', () => this.handleVoiceOverlayClosed());
+    overlay.addEventListener('cancel', () => {
+      this.stopVoiceListen();
+      this.stopVoiceSpeech();
+    });
+    document.getElementById('btnVoiceClose')?.addEventListener('click', () => this.closeVoiceOverlay());
+    document.querySelectorAll('[data-voice-mode]').forEach(btn => {
+      btn.addEventListener('click', () => this.setVoiceMode(btn.dataset.voiceMode, { restart: true }));
+    });
+    document.getElementById('btnVoiceAction')?.addEventListener('click', () => this.handleVoiceAction());
+    document.getElementById('btnVoiceAutoListen')?.addEventListener('click', () => {
+      this.state.voiceAutoListen = !this.state.voiceAutoListen;
+      try {
+        localStorage.setItem('alfred.voice.autoListen', String(this.state.voiceAutoListen));
+      } catch (_) { /* ignore */ }
+      this.renderVoiceAutoListen();
+      if (this.state.voiceAutoListen
+        && this.state.voiceMode === 'conversation'
+        && this.state.voiceOverlayOpen
+        && !this.state.voiceListening
+        && this.state.voicePhase !== 'speaking') {
+        this.scheduleVoiceListen(450);
+      }
+    });
+    document.getElementById('voiceVoiceSelect')?.addEventListener('change', (e) => {
+      this.state.voiceId = e.target.value || 'en-GB-RyanNeural';
+      try {
+        localStorage.setItem('alfred.voice.id', this.state.voiceId);
+      } catch (_) { /* ignore */ }
+      this.stopVoiceSpeech();
+      this.speakVoiceReply('Good evening, Sir. This is how I sound.', { preview: true });
+    });
+    overlay.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest('select, input, textarea')) return;
+      if (e.key === ' ') {
+        e.preventDefault();
+        this.handleVoiceAction();
+      } else if (e.key.toLowerCase() === 'd') {
+        this.setVoiceMode('dictate', { restart: true });
+      } else if (e.key.toLowerCase() === 'c') {
+        this.setVoiceMode('conversation', { restart: true });
+      }
+    });
+
+    this.renderVoiceMode();
+    this.renderVoiceAutoListen();
+    this.setVoicePhase('idle', 'Press start, then speak naturally. I stop when you pause.');
+  }
+
+  async refreshVoiceList() {
+    if (Array.isArray(this.state.voiceVoices) && this.state.voiceVoices.length) {
+      this.renderVoiceOptions();
       return;
     }
-    await this.startVoiceListen();
+    try {
+      const res = await this.api('/api/voice/voices');
+      const data = await res.json();
+      const voices = Array.isArray(data.voices) ? data.voices : [];
+      this.state.voiceVoices = voices;
+      if (!voices.some(v => v.id === this.state.voiceId) && voices[0]) {
+        this.state.voiceId = voices[0].id;
+      }
+      this.renderVoiceOptions();
+    } catch (_) {
+      this.renderVoiceOptions();
+    }
+  }
+
+  renderVoiceOptions() {
+    const select = document.getElementById('voiceVoiceSelect');
+    if (!select) return;
+    const voices = this.state.voiceVoices || [];
+    if (!voices.length) {
+      select.innerHTML = '<option value="en-GB-RyanNeural">Ryan · British</option>';
+      select.value = this.state.voiceId;
+      return;
+    }
+    select.innerHTML = voices.map(v => {
+      const id = this.escapeHtml(v.id);
+      const label = this.escapeHtml(v.label);
+      const accent = this.escapeHtml(v.accent || '');
+      return `<option value="${id}">${label}${accent ? ` · ${accent}` : ''}</option>`;
+    }).join('');
+    select.value = this.state.voiceId;
+  }
+
+  openVoiceOverlay(mode = null) {
+    const overlay = document.getElementById('voiceOverlay');
+    if (!overlay) return;
+    this.stopVoiceSpeech();
+    if (mode === 'dictate' || mode === 'conversation') this.state.voiceMode = mode;
+    this.state.voiceOverlayOpen = true;
+    this.state.voiceLastHeard = '';
+    this.state.voiceLastReply = '';
+    this.renderVoiceTranscript('', '');
+    this.renderVoiceMode();
+    this.renderVoiceAutoListen();
+    this.refreshVoiceList();
+    if (!overlay.open) overlay.showModal();
+    this.startVoiceCanvas();
+    this.setVoicePhase('idle', 'Mic ready. Starting when you are.');
+    setTimeout(() => {
+      if (this.state.voiceOverlayOpen && !this.state.voiceListening && this.state.voicePhase === 'idle') {
+        this.beginVoiceListen();
+      }
+    }, 280);
+  }
+
+  closeVoiceOverlay() {
+    const overlay = document.getElementById('voiceOverlay');
+    if (overlay?.open) overlay.close();
+    else this.handleVoiceOverlayClosed();
+  }
+
+  handleVoiceOverlayClosed() {
+    this.state.voiceOverlayOpen = false;
+    this.clearVoiceListenTimer();
+    this.stopVoiceListen();
+    this.stopVoiceSpeech();
+    this.stopVoiceCanvas();
+    this.state.voiceLastHeard = '';
+    this.state.voiceLastReply = '';
+  }
+
+  setVoiceMode(mode, { restart = false } = {}) {
+    const next = mode === 'conversation' ? 'conversation' : 'dictate';
+    const changed = next !== this.state.voiceMode;
+    this.state.voiceMode = next;
+    try {
+      localStorage.setItem('alfred.voice.mode', next);
+    } catch (_) { /* ignore */ }
+    if (!changed && !restart) return;
+    this.stopVoiceSpeech();
+    this.renderVoiceMode();
+    this.renderVoiceAutoListen();
+    if (restart) {
+      this.stopVoiceListen();
+      this.setVoicePhase('idle', next === 'conversation'
+        ? 'Conversation mode. I will answer aloud, then keep listening.'
+        : 'Dictation mode. Speak once and I will place it in your composer.');
+      this.scheduleVoiceListen(340);
+    }
+  }
+
+  renderVoiceMode() {
+    const mode = this.state.voiceMode;
+    document.querySelectorAll('[data-voice-mode]').forEach(btn => {
+      const active = btn.dataset.voiceMode === mode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      btn.tabIndex = active ? 0 : -1;
+    });
+    const title = document.getElementById('voiceTitle');
+    if (title) {
+      title.textContent = mode === 'conversation'
+        ? 'Speak. I\'ll get it done.'
+        : 'Speak. I\'ll write it down.';
+    }
+    this.renderVoiceAutoListen();
+  }
+
+  renderVoiceAutoListen() {
+    const btn = document.getElementById('btnVoiceAutoListen');
+    if (!btn) return;
+    btn.hidden = this.state.voiceMode !== 'conversation';
+    btn.classList.toggle('active', !!this.state.voiceAutoListen);
+    btn.setAttribute('aria-pressed', this.state.voiceAutoListen ? 'true' : 'false');
+  }
+
+  setVoicePhase(phase, hint = '') {
+    this.state.voicePhase = phase;
+    const presence = document.getElementById('voicePresence');
+    if (presence) presence.dataset.phase = phase;
+    const labels = {
+      idle: 'Ready when you are',
+      listening: 'Listening',
+      transcribing: 'Transcribing',
+      thinking: 'Working',
+      speaking: 'Speaking',
+      error: 'Voice interrupted',
+    };
+    const phaseEl = document.getElementById('voicePhase');
+    if (phaseEl) phaseEl.textContent = labels[phase] || 'Ready';
+    const hintEl = document.getElementById('voiceHint');
+    if (hintEl && hint) hintEl.textContent = hint;
+    const action = document.getElementById('btnVoiceAction');
+    const actionLabel = document.getElementById('voiceActionLabel');
+    const actionIcon = action?.querySelector('use');
+    if (action && actionLabel && actionIcon) {
+      if (phase === 'speaking') {
+        actionLabel.textContent = 'Interrupt';
+        actionIcon.setAttribute('href', '#icon-stop');
+        action.classList.add('is-stop');
+        action.disabled = false;
+      } else if (phase === 'thinking') {
+        actionLabel.textContent = 'Stop turn';
+        actionIcon.setAttribute('href', '#icon-stop');
+        action.classList.add('is-stop');
+        action.disabled = false;
+      } else if (this.state.voiceListening || phase === 'listening') {
+        actionLabel.textContent = 'Stop listening';
+        actionIcon.setAttribute('href', '#icon-stop');
+        action.classList.add('is-stop');
+        action.disabled = false;
+      } else {
+        actionLabel.textContent = 'Start listening';
+        actionIcon.setAttribute('href', '#icon-mic');
+        action.classList.remove('is-stop');
+        action.disabled = false;
+      }
+    }
+  }
+
+  handleVoiceAction() {
+    if (this.state.voicePhase === 'speaking') {
+      this.stopVoiceSpeech();
+      this.scheduleVoiceListen(180);
+      return;
+    }
+    if (this.state.voiceListening) {
+      this.stopVoiceListen();
+      return;
+    }
+    if (this.state.voicePhase === 'thinking' || this.state.isStreaming) {
+      this.stopCurrentTurn();
+      this.setVoicePhase('idle', 'Turn stopped. Press start to speak again.');
+      return;
+    }
+    this.beginVoiceListen();
+  }
+
+  async toggleVoiceListen() {
+    this.openVoiceOverlay();
   }
 
   async startVoiceListen() {
-    if (this.state.voiceListening) return;
-    this.closeSlashMenu();
+    if (!this.state.voiceOverlayOpen) this.openVoiceOverlay('conversation');
+    return this.beginVoiceListen();
+  }
+
+  async beginVoiceListen() {
+    if (!this.state.voiceOverlayOpen || this.state.voiceListening) return;
+    this.clearVoiceListenTimer();
+    if (this.state.voicePhase === 'speaking') this.stopVoiceSpeech();
     if (this.state.isStreaming) {
-      this.toast('Stop the active turn before talking to ALFRED.', 'info');
+      this.setVoicePhase('thinking', 'ALFRED is mid-turn. I will speak and listen again when it finishes.');
       return;
     }
-
+    this.closeSlashMenu();
     this.state.voiceSession += 1;
     const session = this.state.voiceSession;
+    const conversation = this.state.voiceMode === 'conversation';
     this.setVoiceListeningUI(true);
-    document.getElementById('chatInput')?.focus({ preventScroll: true });
+    this.setVoicePhase('listening', conversation
+      ? 'Speak naturally, then pause. I will answer aloud and keep listening.'
+      : 'Speak naturally, then pause. I will place it in your composer.');
 
     try {
       const res = await this.api('/api/voice/listen', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ max_seconds: 10 }),
+        body: JSON.stringify({ max_seconds: conversation ? 14 : 12 }),
       });
       const data = await res.json().catch(() => ({}));
-      if (session !== this.state.voiceSession) return;
+      if (session !== this.state.voiceSession || !this.state.voiceOverlayOpen) return;
 
       const heard = String(data.heard || '').trim();
       if (!heard) {
-        this.toast(data.note || 'Didn’t catch that. Try again.', 'info', 4200);
+        if (conversation && this.state.voiceAutoListen) {
+          this.setVoicePhase('idle', data.note || 'I did not catch that. Listening again in a moment.');
+          this.scheduleVoiceListen(900);
+        } else {
+          this.setVoicePhase('idle', data.note || 'I did not catch that. Press start to try again.');
+        }
         return;
       }
 
-      const input = document.getElementById('chatInput');
-      if (input) {
-        input.value = heard;
-        this.autoResizeComposer();
-      }
-      if (this.state.isStreaming) {
-        this.toast('Heard you — the request is in the composer.', 'info', 4200);
+      this.state.voiceLastHeard = heard;
+      this.renderVoiceTranscript(heard, conversation ? '' : this.state.voiceLastReply);
+      if (!conversation) {
+        this.insertDictation(heard);
         return;
       }
-      await this.sendMessage({ fromVoice: true });
+      this.setVoicePhase('thinking', 'Working on it. I will answer aloud when the turn lands.');
+      await this.sendMessage({ fromVoice: true, overrideText: heard });
     } catch (e) {
       if (session !== this.state.voiceSession) return;
-      this.toast(`Voice listen failed: ${e.message}`, 'error', 6500);
+      this.setVoicePhase('error', `Voice capture failed: ${e.message}`);
+      if (this.state.voiceMode === 'conversation' && this.state.voiceAutoListen) {
+        this.scheduleVoiceListen(1700);
+      }
     } finally {
       if (session === this.state.voiceSession) this.setVoiceListeningUI(false);
     }
   }
 
   async stopVoiceListen() {
+    this.clearVoiceListenTimer();
     if (!this.state.voiceListening) return;
     this.state.voiceSession += 1;
     this.setVoiceListeningUI(false);
+    if (this.state.voiceOverlayOpen && this.state.voicePhase === 'listening') {
+      this.setVoicePhase('idle', 'Stopped listening.');
+    }
     try {
       await this.api('/api/voice/stop', {
         method: 'POST',
@@ -2488,6 +2872,243 @@ class AlfredApp {
       });
     } catch (_) {
       // Capture may already have ended on its own.
+    }
+  }
+
+  insertDictation(heard) {
+    const input = document.getElementById('chatInput');
+    if (input) {
+      const existing = input.value.trim();
+      input.value = existing ? `${existing} ${heard}` : heard;
+      this.autoResizeComposer();
+      input.focus({ preventScroll: true });
+      try {
+        input.setSelectionRange(input.value.length, input.value.length);
+      } catch (_) { /* ignore */ }
+    }
+    this.setVoicePhase('idle', 'Dictation placed in the composer.');
+    this.toast('Dictation placed in your composer.', 'success', 2600);
+    this.closeVoiceOverlay();
+  }
+
+  renderVoiceTranscript(heard = this.state.voiceLastHeard, reply = this.state.voiceLastReply) {
+    const wrap = document.getElementById('voiceTranscript');
+    if (!wrap) return;
+    const heardText = String(heard || '').trim();
+    const replyText = String(reply || '').trim();
+    wrap.hidden = !heardText && !replyText;
+    const heardEl = document.getElementById('voiceHeardText');
+    const replyEl = document.getElementById('voiceReplyText');
+    if (heardEl) heardEl.textContent = heardText;
+    if (replyEl) replyEl.textContent = replyText;
+    const userLine = wrap.querySelector('.voice-line-user');
+    if (userLine) userLine.hidden = !heardText;
+    const alfredLine = wrap.querySelector('.voice-line-alfred');
+    if (alfredLine) alfredLine.hidden = !replyText;
+  }
+
+  cleanVoiceSnippet(text) {
+    return String(text || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/`([^`]*)`/g, '$1')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/^#{1,6}\s*/gm, '')
+      .replace(/[*_~>|#]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  handleVoiceTurnDone(replyText) {
+    if (!this.state.voiceOverlayOpen || this.state.voiceMode !== 'conversation') return;
+    const clean = this.cleanVoiceSnippet(replyText);
+    this.state.voiceLastReply = clean.slice(0, 900);
+    this.renderVoiceTranscript(this.state.voiceLastHeard, this.state.voiceLastReply);
+    if (!clean) {
+      this.setVoicePhase('idle', 'Turn finished.');
+      if (this.state.voiceAutoListen) this.scheduleVoiceListen(500);
+      return;
+    }
+    this.speakVoiceReply(clean);
+  }
+
+  async speakVoiceReply(text, { preview = false } = {}) {
+    const speakId = ++this.state.voiceSpeakSeq;
+    this.stopVoiceAudioOnly();
+    const snippet = this.cleanVoiceSnippet(text).slice(0, 1400);
+    if (!snippet) {
+      this.finishVoiceSpeech(speakId, preview);
+      return;
+    }
+    this.setVoicePhase('speaking', preview ? 'Previewing the selected voice.' : 'Answering aloud. Press Space or Interrupt to stop.');
+    try {
+      const res = await this.api('/api/voice/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: snippet, voice: this.state.voiceId, rate: 0 }),
+      });
+      if (!res.ok) throw new Error(`TTS ${res.status}`);
+      const blob = await res.blob();
+      if (speakId !== this.state.voiceSpeakSeq) return;
+      const url = URL.createObjectURL(blob);
+      this.state.voiceAudioUrl = url;
+      const audio = new Audio(url);
+      this.state.voiceAudio = audio;
+      audio.addEventListener('ended', () => this.finishVoiceSpeech(speakId, preview));
+      audio.addEventListener('error', () => this.browserVoiceFallback(snippet, speakId, preview));
+      await audio.play();
+    } catch (_) {
+      if (speakId === this.state.voiceSpeakSeq) this.browserVoiceFallback(snippet, speakId, preview);
+    }
+  }
+
+  browserVoiceFallback(text, speakId, preview) {
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+      this.finishVoiceSpeech(speakId, preview);
+      return;
+    }
+    try {
+      const utterance = new SpeechSynthesisUtterance(text.slice(0, 600));
+      const voices = window.speechSynthesis.getVoices();
+      const preferred = voices.find(v => /Ryan|Guy|Aria|Jenny|Sonia|Libby|Natural/i.test(v.name) && /^en/i.test(v.lang))
+        || voices.find(v => /^en-GB/i.test(v.lang))
+        || voices.find(v => /^en/i.test(v.lang));
+      if (preferred) utterance.voice = preferred;
+      utterance.lang = preferred?.lang || 'en-GB';
+      utterance.rate = 1;
+      utterance.pitch = 0.92;
+      utterance.volume = 1;
+      utterance.onend = () => this.finishVoiceSpeech(speakId, preview);
+      utterance.onerror = () => this.finishVoiceSpeech(speakId, preview);
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+    } catch (_) {
+      this.finishVoiceSpeech(speakId, preview);
+    }
+  }
+
+  finishVoiceSpeech(speakId, preview) {
+    if (speakId !== this.state.voiceSpeakSeq) return;
+    this.state.voiceAudio = null;
+    if (this.state.voiceAudioUrl) {
+      try { URL.revokeObjectURL(this.state.voiceAudioUrl); } catch (_) { /* ignore */ }
+      this.state.voiceAudioUrl = null;
+    }
+    if (preview) {
+      this.setVoicePhase('idle', 'Voice preview complete.');
+      return;
+    }
+    this.setVoicePhase('idle', 'Ready. I will listen again in a moment.');
+    if (this.state.voiceMode === 'conversation' && this.state.voiceAutoListen && this.state.voiceOverlayOpen) {
+      this.scheduleVoiceListen(420);
+    }
+  }
+
+  stopVoiceAudioOnly() {
+    if (this.state.voiceAudio) {
+      try {
+        this.state.voiceAudio.pause();
+        this.state.voiceAudio.src = '';
+      } catch (_) { /* ignore */ }
+      this.state.voiceAudio = null;
+    }
+    if (this.state.voiceAudioUrl) {
+      try { URL.revokeObjectURL(this.state.voiceAudioUrl); } catch (_) { /* ignore */ }
+      this.state.voiceAudioUrl = null;
+    }
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (_) { /* ignore */ }
+    }
+  }
+
+  stopVoiceSpeech() {
+    this.state.voiceSpeakSeq += 1;
+    this.stopVoiceAudioOnly();
+    this.clearVoiceListenTimer();
+    if (this.state.voicePhase === 'speaking') {
+      this.setVoicePhase('idle', 'Stopped. Press start or just speak again.');
+    }
+  }
+
+  scheduleVoiceListen(delay = 400) {
+    this.clearVoiceListenTimer();
+    this.state.voiceListenTimer = setTimeout(() => {
+      this.state.voiceListenTimer = null;
+      if (!this.state.voiceOverlayOpen) return;
+      if (this.state.voiceMode === 'conversation' && !this.state.voiceAutoListen) return;
+      if (this.state.isStreaming) {
+        this.scheduleVoiceListen(900);
+        return;
+      }
+      if (!this.state.voiceListening) this.beginVoiceListen();
+    }, delay);
+  }
+
+  clearVoiceListenTimer() {
+    if (this.state.voiceListenTimer) {
+      clearTimeout(this.state.voiceListenTimer);
+      this.state.voiceListenTimer = null;
+    }
+  }
+
+  startVoiceCanvas() {
+    const canvas = document.getElementById('voiceCanvas');
+    if (!canvas) return;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const reduceMotion = !!this.state.settings?.reduceMotion
+      || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const draw = (time) => {
+      if (!this.state.voiceOverlayOpen) return;
+      const width = canvas.clientWidth || 860;
+      const height = canvas.clientHeight || 520;
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+      }
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.clearRect(0, 0, width, height);
+      const phase = this.state.voicePhase;
+      const amplitude = reduceMotion ? 2
+        : phase === 'speaking' ? 30
+        : phase === 'listening' ? 20
+        : phase === 'thinking' ? 11
+        : 5;
+      const speed = (phase === 'listening' || phase === 'speaking') ? 0.0019 : 0.0008;
+      const t = time * speed;
+      const strokes = [
+        { color: '#f9f1a5', alpha: phase === 'idle' ? 0.10 : 0.24, offset: 0, scale: 1 },
+        { color: '#61d6d6', alpha: phase === 'idle' ? 0.05 : 0.12, offset: 2.1, scale: 0.62 },
+      ];
+      for (const stroke of strokes) {
+        context.beginPath();
+        for (let x = 0; x <= width; x += 5) {
+          const normalized = x / Math.max(width, 1);
+          const envelope = Math.sin(Math.PI * normalized);
+          const y = height * 0.52
+            + Math.sin(x * 0.011 + t + stroke.offset) * amplitude * envelope * stroke.scale
+            + Math.sin(x * 0.029 - t * 1.7 + stroke.offset) * amplitude * 0.32 * envelope * stroke.scale;
+          if (x === 0) context.moveTo(x, y);
+          else context.lineTo(x, y);
+        }
+        context.globalAlpha = stroke.alpha;
+        context.strokeStyle = stroke.color;
+        context.lineWidth = 1.15;
+        context.stroke();
+      }
+      context.globalAlpha = 1;
+      if (!reduceMotion) this.state.voiceCanvasFrame = requestAnimationFrame(draw);
+    };
+    this.stopVoiceCanvas();
+    if (reduceMotion) draw(0);
+    else this.state.voiceCanvasFrame = requestAnimationFrame(draw);
+  }
+
+  stopVoiceCanvas() {
+    if (this.state.voiceCanvasFrame) {
+      cancelAnimationFrame(this.state.voiceCanvasFrame);
+      this.state.voiceCanvasFrame = null;
     }
   }
 
@@ -3786,11 +4407,13 @@ class AlfredApp {
           clearTimeout(this._streamFlushTimer);
           this._streamFlushTimer = null;
         }
+        const finalText = this._streamBuffer || card.dataset.rawContent || textEl.innerText || '';
         if (this._streamBuffer && !textEl.innerHTML) {
           textEl.innerHTML = this.formatMarkdown(this._streamBuffer);
         }
         this._streamBuffer = '';
-    this._manualStop = false;
+        const wasManualStop = this._manualStop;
+        this._manualStop = false;
         this.setStreamingState(false);
         textEl.classList.remove('is-streaming');
         clearPending();
@@ -3798,8 +4421,10 @@ class AlfredApp {
         this.scrollToBottom();
         setTimeout(() => this.loadSessionsForHarness(this.state.activeHarness), 500);
         setTimeout(() => this.fetchDiff({ force: false }), 250);
-        const shouldDequeue = !this._manualStop;
-        this._manualStop = false;
+        if (!wasManualStop && this.state.voiceOverlayOpen) {
+          this.handleVoiceTurnDone(finalText);
+        }
+        const shouldDequeue = !wasManualStop;
         if (shouldDequeue && Array.isArray(this.state.queuedPrompts) && this.state.queuedPrompts.length > 0) {
           const next = this.state.queuedPrompts.shift();
           this.renderComposerQueue();
@@ -3883,6 +4508,13 @@ class AlfredApp {
     const shell = document.getElementById('appShell');
     if (!shell) return;
 
+    shell.dataset.sidebarAnimating = 'true';
+    clearTimeout(this._sidebarAnimTimer);
+    this._sidebarAnimTimer = setTimeout(() => {
+      delete shell.dataset.sidebarAnimating;
+      window.dispatchEvent(new Event('resize'));
+    }, 295);
+
     if (this.isMobileSidebar()) {
       const isOpen = shell.classList.toggle('sidebar-open');
       document.getElementById('sidebarBackdrop')?.classList.toggle('open', isOpen);
@@ -3923,11 +4555,16 @@ class AlfredApp {
   updateSidebarA11y() {
     const shell = document.getElementById('appShell');
     const toggle = document.getElementById('btnToggleSidebar');
+    const sidebar = document.getElementById('sidebar');
     if (!shell || !toggle) return;
     const expanded = this.isMobileSidebar()
       ? shell.classList.contains('sidebar-open')
       : !shell.classList.contains('sidebar-hidden');
     toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    if (sidebar) {
+      sidebar.inert = !expanded;
+      sidebar.setAttribute('aria-hidden', expanded ? 'false' : 'true');
+    }
   }
 
   toggleHarnessMenu() {
@@ -4213,6 +4850,13 @@ class AlfredApp {
     badge.title = attention > 0
       ? `${attention} agent${attention === 1 ? '' : 's'} need attention`
       : (total > 0 ? `${total} active fleet item${total === 1 ? '' : 's'}` : 'Fleet is quiet');
+
+    const sidebarBadge = document.getElementById('sidebarFleetBadge');
+    if (sidebarBadge) {
+      sidebarBadge.textContent = badge.textContent;
+      sidebarBadge.hidden = total === 0 && attention === 0;
+      sidebarBadge.classList.toggle('is-alert', attention > 0);
+    }
   }
 
   renderAgentDetailHeader(agent) {
@@ -4597,6 +5241,10 @@ class AlfredApp {
   // -------------------------------------------------------------------------
   // Computer Use / Screen Frame Capture
   // -------------------------------------------------------------------------
+  //
+  // The live pane is a control surface, not a thumbnail: it streams JPEG frames
+  // back-to-back (adaptive, never overlapping), reports real latency and FPS,
+  // and forwards clicks into the captured window.
 
   toggleScreenCapture() {
     if (this.state.captureActive) {
@@ -4607,29 +5255,42 @@ class AlfredApp {
     }
   }
 
+  screenQualityParams() {
+    switch (this.state.screenQuality) {
+      case 'fast': return { scale: 0.42, quality: 62 };
+      case 'sharp': return { scale: 0.9, quality: 86 };
+      default: return { scale: 0.62, quality: 74 };
+    }
+  }
+
   startScreenCaptureLoop() {
     if (this.state.captureActive) return;
     this.state.captureActive = true;
+    this.state.screenFrameTimes = [];
+    this.state.screenLatency = null;
     this.updateCaptureUI();
+    this.renderScreenHud();
 
     const loading = document.getElementById('screenLoading');
     if (loading) {
       loading.style.display = 'grid';
-      loading.textContent = 'Requesting first frame…';
+      loading.textContent = 'Requesting the first frame…';
     }
 
     this.fetchScreenWindows();
+    this.screenLog(`Capture started · ${this.screenTargetLabel()}`);
     this.fetchScreenFrame();
-    this.state.screenPollInterval = setInterval(() => this.fetchScreenFrame(), 350);
   }
 
   stopScreenCaptureLoop() {
     if (this.state.screenPollInterval) {
-      clearInterval(this.state.screenPollInterval);
+      clearTimeout(this.state.screenPollInterval);
       this.state.screenPollInterval = null;
     }
+    const wasActive = this.state.captureActive;
     this.state.captureActive = false;
     this._fetchingScreen = false;
+    this.state.screenFrameTimes = [];
 
     if (this.state.captureObjectUrl) {
       URL.revokeObjectURL(this.state.captureObjectUrl);
@@ -4645,7 +5306,9 @@ class AlfredApp {
       loading.style.display = 'grid';
       loading.textContent = 'Capture stopped.';
     }
+    if (wasActive) this.screenLog('Capture stopped.');
     this.updateCaptureUI();
+    this.renderScreenHud();
   }
 
   updateCaptureUI() {
@@ -4654,25 +5317,76 @@ class AlfredApp {
     const isActive = this.state.captureActive;
 
     if (btn) {
-      btn.textContent = isActive ? 'Stop capture' : 'Start capture';
+      btn.textContent = isActive ? 'Stop' : 'Start capture';
       btn.classList.toggle('is-active', isActive);
       btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     }
+
+    const focusBtn = document.getElementById('btnScreenFocus');
+    if (focusBtn) focusBtn.disabled = !this.screenTargetHwnd();
 
     if (stateEl) {
       const dot = stateEl.querySelector('.status-indicator-dot');
       const label = stateEl.querySelector('span:last-child');
       if (dot) dot.className = `status-indicator-dot ${isActive ? 'dot-online' : 'dot-idle'}`;
       if (label) {
-        if (isActive) {
-          const select = document.getElementById('screenWindowSelect');
-          const target = select?.value || 'entire desktop';
-          label.textContent = `Capturing ${target} — live preview every 1.5s.`;
-        } else {
-          label.textContent = 'Capture idle — start explicitly to preview this desktop.';
-        }
+        label.textContent = isActive
+          ? `Live · ${this.screenTargetLabel()} · click the frame to interact`
+          : 'Capture idle — start to preview this desktop.';
       }
     }
+  }
+
+  screenTargetHwnd() {
+    const select = document.getElementById('screenWindowSelect');
+    const raw = select?.value || '';
+    return /^\d+$/.test(raw) ? raw : '';
+  }
+
+  screenTargetLabel() {
+    const select = document.getElementById('screenWindowSelect');
+    if (!select || !select.value) return 'Entire desktop';
+    const option = select.options[select.selectedIndex];
+    return option?.dataset?.short || option?.textContent || 'Window';
+  }
+
+  renderScreenHud() {
+    const active = this.state.captureActive;
+    const fpsEl = document.getElementById('screenHudFps');
+    const latencyEl = document.getElementById('screenHudLatency');
+    const sizeEl = document.getElementById('screenHudSize');
+    const targetEl = document.getElementById('screenHudTarget');
+    const times = this.state.screenFrameTimes || [];
+    if (fpsEl) {
+      if (!active || times.length < 2) fpsEl.textContent = active ? '— fps' : 'idle';
+      else {
+        const span = times[times.length - 1] - times[0];
+        const fps = span > 0 ? ((times.length - 1) * 1000) / span : 0;
+        fpsEl.textContent = `${fps.toFixed(fps < 10 ? 1 : 0)} fps`;
+      }
+    }
+    if (latencyEl) {
+      latencyEl.textContent = active && this.state.screenLatency != null
+        ? `${Math.round(this.state.screenLatency)} ms`
+        : '— ms';
+    }
+    if (sizeEl) sizeEl.textContent = this.state.screenSize || '—';
+    if (targetEl) {
+      targetEl.textContent = active ? this.screenTargetLabel() : 'Desktop';
+      targetEl.title = this.screenTargetLabel();
+    }
+  }
+
+  screenLog(message, tone = '') {
+    const log = document.getElementById('screenAuditLog');
+    if (!log) return;
+    const item = document.createElement('div');
+    item.className = `audit-item${tone ? ` is-${tone}` : ''}`;
+    const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    item.innerHTML = `<span class="audit-time">${stamp}</span><span class="audit-copy"></span>`;
+    item.querySelector('.audit-copy').textContent = message;
+    log.prepend(item);
+    while (log.children.length > 36) log.lastElementChild.remove();
   }
 
   async fetchScreenWindows() {
@@ -4680,20 +5394,36 @@ class AlfredApp {
       const res = await this.api('/api/computer/windows');
       const list = await res.json();
       const select = document.getElementById('screenWindowSelect');
-      if (select) {
-        const previous = select.value;
-        select.innerHTML = '<option value="">Entire desktop</option>';
-        (Array.isArray(list) ? list : []).forEach(w => {
-          const opt = document.createElement('option');
-          opt.value = w.title;
-          opt.textContent = `${w.title} (${w.process_name || 'app'})`;
-          select.appendChild(opt);
-        });
-        if (previous) select.value = previous;
+      if (!select) return;
+      const previous = select.value;
+      select.innerHTML = '<option value="">Entire desktop</option>';
+      (Array.isArray(list) ? list : []).forEach(w => {
+        if (!w || !w.hwnd) return;
+        const opt = document.createElement('option');
+        opt.value = String(w.hwnd);
+        const proc = w.process || 'app';
+        const title = String(w.title || '').trim() || 'Untitled window';
+        opt.textContent = `${proc} — ${title.length > 46 ? `${title.slice(0, 46)}…` : title}`;
+        opt.dataset.short = proc;
+        select.appendChild(opt);
+      });
+      if (previous) select.value = previous;
+      if (Array.isArray(list) && list.length) {
+        this.screenLog(`Found ${list.length} visible windows.`);
       }
-    } catch (e) {
+      this.updateCaptureUI();
+    } catch (_) {
       // Computer use is optional on this host.
     }
+  }
+
+  scheduleScreenFrame(delay) {
+    if (!this.state.captureActive) return;
+    if (this.state.screenPollInterval) clearTimeout(this.state.screenPollInterval);
+    this.state.screenPollInterval = setTimeout(() => {
+      this.state.screenPollInterval = null;
+      this.fetchScreenFrame();
+    }, Math.max(16, delay));
   }
 
   async fetchScreenFrame() {
@@ -4702,27 +5432,47 @@ class AlfredApp {
     const loading = document.getElementById('screenLoading');
     if (!img) return;
 
-    this._fetchingScreen = true;
-    const select = document.getElementById('screenWindowSelect');
-    const targetWin = select ? select.value : '';
-    const qs = new URLSearchParams({ format: 'png', scale: '0.65' });
-    if (targetWin) qs.set('hwnd', targetWin);
-    const url = `/api/computer/screenshot?${qs.toString()}`;
+    const fps = Number(document.getElementById('screenFps')?.value || this.state.screenFps || 10);
+    const targetHwnd = this.screenTargetHwnd();
+    const { scale, quality } = this.screenQualityParams();
+    const qs = new URLSearchParams({ format: 'jpeg', scale: String(scale), quality: String(quality) });
+    if (targetHwnd) qs.set('hwnd', targetHwnd);
 
+    const started = performance.now();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
+    this._fetchingScreen = true;
+    let ok = false;
 
     try {
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(`/api/computer/screenshot?${qs.toString()}`, { signal: controller.signal });
       if (!res.ok) throw new Error(`capture failed (${res.status})`);
       const blob = await res.blob();
       if (!this.state.captureActive) return;
+      ok = true;
+
+      const latency = performance.now() - started;
+      this.state.screenLatency = latency;
+      const width = Number(res.headers.get('x-frame-width')) || img.naturalWidth || 0;
+      const height = Number(res.headers.get('x-frame-height')) || img.naturalHeight || 0;
+      if (width && height) this.state.screenSize = `${width}×${height}`;
+
+      const now = performance.now();
+      const times = this.state.screenFrameTimes || [];
+      times.push(now);
+      while (times.length > 24) times.shift();
+      this.state.screenFrameTimes = times;
 
       if (this.state.captureObjectUrl) URL.revokeObjectURL(this.state.captureObjectUrl);
       this.state.captureObjectUrl = URL.createObjectURL(blob);
       img.src = this.state.captureObjectUrl;
       img.hidden = false;
+      this.state.screenOrigin = {
+        x: Number(res.headers.get('x-frame-x')) || 0,
+        y: Number(res.headers.get('x-frame-y')) || 0,
+      };
       if (loading) loading.style.display = 'none';
+      this.renderScreenHud();
     } catch (e) {
       if (this.state.captureActive && loading) {
         loading.style.display = 'grid';
@@ -4731,6 +5481,174 @@ class AlfredApp {
     } finally {
       clearTimeout(timeout);
       this._fetchingScreen = false;
+      if (this.state.captureActive) {
+        const interval = 1000 / Math.max(1, Math.min(30, fps));
+        const spent = performance.now() - started;
+        this.scheduleScreenFrame(ok ? interval - spent : 1100);
+      }
+    }
+  }
+
+  screenPointFromEvent(event) {
+    const img = document.getElementById('screenPreviewImg');
+    if (!img || !img.naturalWidth) return null;
+    const rect = img.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    const relX = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const relY = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+    return {
+      x: Math.round(relX * img.naturalWidth),
+      y: Math.round(relY * img.naturalHeight),
+      clientX: event.clientX,
+      clientY: event.clientY,
+      rect,
+    };
+  }
+
+  showScreenCursor(point) {
+    const cursor = document.getElementById('screenCursor');
+    const surface = document.getElementById('screenSurface');
+    if (!cursor || !surface || !point) return;
+    const surfaceRect = surface.getBoundingClientRect();
+    cursor.style.left = `${point.clientX - surfaceRect.left}px`;
+    cursor.style.top = `${point.clientY - surfaceRect.top}px`;
+    cursor.hidden = false;
+    cursor.classList.remove('is-pulse');
+    void cursor.offsetWidth;
+    cursor.classList.add('is-pulse');
+    clearTimeout(this._screenCursorTimer);
+    this._screenCursorTimer = setTimeout(() => { cursor.hidden = true; }, 900);
+  }
+
+  async handleScreenClick(event) {
+    if (!this.state.captureActive || event.button !== 0) return;
+    const point = this.screenPointFromEvent(event);
+    if (!point) return;
+    this.showScreenCursor(point);
+
+    const targetHwnd = this.screenTargetHwnd();
+    const button = event.altKey ? 'right' : 'left';
+    const count = event.shiftKey && !event.altKey ? 2 : 1;
+    const payload = {
+      action: 'click',
+      x: point.x,
+      y: point.y,
+      button,
+      count,
+    };
+    if (targetHwnd) {
+      payload.relative_to_window = Number(targetHwnd);
+    } else if (this.state.screenOrigin) {
+      payload.x = point.x + (this.state.screenOrigin.x || 0);
+      payload.y = point.y + (this.state.screenOrigin.y || 0);
+    }
+
+    try {
+      const res = await this.api('/api/computer/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(`action failed (${res.status})`);
+      this.screenLog(`${button === 'right' ? 'Right' : 'Left'} click at ${point.x}, ${point.y}${count > 1 ? ` ×${count}` : ''}`, 'action');
+    } catch (e) {
+      this.screenLog(`Click rejected: ${e.message}`, 'error');
+    }
+  }
+
+  async focusScreenTarget() {
+    const hwnd = this.screenTargetHwnd();
+    if (!hwnd) {
+      this.screenLog('Select a specific window to focus.', 'error');
+      return;
+    }
+    try {
+      const res = await this.api('/api/computer/focus', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hwnd: Number(hwnd) }),
+      });
+      if (!res.ok) throw new Error(`focus failed (${res.status})`);
+      this.screenLog(`Focused ${this.screenTargetLabel()}.`, 'action');
+    } catch (e) {
+      this.screenLog(`Focus rejected: ${e.message}`, 'error');
+    }
+  }
+
+  async ensureScreenTargetFocus() {
+    const hwnd = this.screenTargetHwnd();
+    if (!hwnd) return true;
+    try {
+      const res = await this.api('/api/computer/focus', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hwnd: Number(hwnd) }),
+      });
+      if (!res.ok) return false;
+      await new Promise(resolve => setTimeout(resolve, 140));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async sendScreenText() {
+    const input = document.getElementById('screenTypeInput');
+    const text = input?.value || '';
+    if (!text.trim()) return;
+    if (!this.state.captureActive) {
+      this.screenLog('Start capture before typing into a window.', 'error');
+      return;
+    }
+    if (!(await this.ensureScreenTargetFocus())) {
+      this.screenLog('Could not focus the target window for typing.', 'error');
+      return;
+    }
+    try {
+      const res = await this.api('/api/computer/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'type_text', text }),
+      });
+      if (!res.ok) throw new Error(`type failed (${res.status})`);
+      this.screenLog(`Typed ${text.length} character${text.length === 1 ? '' : 's'} into ${this.screenTargetLabel()}.`, 'action');
+      if (input) input.value = '';
+    } catch (e) {
+      this.screenLog(`Typing rejected: ${e.message}`, 'error');
+    }
+  }
+
+  async pressScreenKey(keys) {
+    if (!keys) return;
+    if (!this.state.captureActive) {
+      this.screenLog('Start capture before sending keys.', 'error');
+      return;
+    }
+    if (!(await this.ensureScreenTargetFocus())) {
+      this.screenLog('Could not focus the target window for the key.', 'error');
+      return;
+    }
+    try {
+      const res = await this.api('/api/computer/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'press_keys', keys }),
+      });
+      if (!res.ok) throw new Error(`key failed (${res.status})`);
+      this.screenLog(`Sent ${keys.toUpperCase()} to ${this.screenTargetLabel()}.`, 'action');
+    } catch (e) {
+      this.screenLog(`Key rejected: ${e.message}`, 'error');
+    }
+  }
+
+  toggleScreenFit() {
+    this.state.screenFit = !this.state.screenFit;
+    const surface = document.getElementById('screenSurface');
+    const btn = document.getElementById('btnScreenFit');
+    if (surface) surface.classList.toggle('is-actual', !this.state.screenFit);
+    if (btn) {
+      btn.classList.toggle('is-on', this.state.screenFit);
+      btn.setAttribute('aria-pressed', this.state.screenFit ? 'true' : 'false');
     }
   }
 
@@ -5268,7 +6186,7 @@ class AlfredApp {
         title: `Switch to ${h.name || h.id}`,
         subtitle: h.id === this.state.activeHarness ? 'Current harness' : 'External coding harness',
         group: 'Harnesses',
-        icon: 'icon-layers',
+        icon: this.harnessLogoId(h.id),
         badge: String(h.id || '').toUpperCase(),
         action: () => this.switchHarness(h.id),
       }));
@@ -5375,13 +6293,22 @@ class AlfredApp {
         action: () => this.openBrainPicker(),
       },
       {
-        id: 'voice_listen',
-        title: 'Talk to ALFRED',
-        subtitle: 'Speak a request; it runs automatically',
+        id: 'voice_dictate',
+        title: 'Dictate into composer',
+        subtitle: 'Speak once and drop the transcript into the prompt',
         group: 'Model & voice',
         icon: 'icon-mic',
         badge: 'Ctrl+Shift+M',
-        action: () => this.toggleVoiceListen(),
+        action: () => this.openVoiceOverlay('dictate'),
+      },
+      {
+        id: 'voice_conversation',
+        title: 'Talk with ALFRED',
+        subtitle: 'Full conversation: it listens, works, and answers aloud',
+        group: 'Model & voice',
+        icon: 'icon-wave',
+        badge: 'Voice',
+        action: () => this.openVoiceOverlay('conversation'),
       },
       ...harnessList,
       {

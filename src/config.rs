@@ -26,7 +26,7 @@ pub struct VoiceConfig {
     /// Speech-to-text backend: "sapi" | "whisper_local" | "groq" | "openai"
     #[serde(default = "default_stt")]
     pub stt: String,
-    /// Text-to-speech backend: "sapi" | "winrt" | "piper" | "openai"
+    /// Text-to-speech backend: "edge" | "sapi" | "piper" | "openai"
     #[serde(default = "default_tts")]
     pub tts: String,
     /// Continuous wake-word listening ("Alfred, ...")
@@ -54,7 +54,7 @@ fn default_stt() -> String {
     "handy".into()
 }
 fn default_tts() -> String {
-    "sapi".into()
+    "edge".into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

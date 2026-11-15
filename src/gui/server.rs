@@ -50,11 +50,11 @@ pub async fn app_js_handler() -> impl IntoResponse {
     )
 }
 
-/// Serves the embedded SVG favicon — the official ALFRED bow tie.
+/// Serves the embedded SVG favicon — the sleek 3D Agent-Butler emblem.
 pub async fn favicon_handler() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "image/svg+xml")],
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="13" fill="#0c0c0c"/><g fill="#f9f1a5"><path d="M30 32 L11 20 C8.2 18.2 5.2 20.2 6 23.4 L9.2 32 L6 40.6 C5.2 43.8 8.2 45.8 11 44 Z"/><path d="M34 32 L53 20 C55.8 18.2 58.8 20.2 58 23.4 L54.8 32 L58 40.6 C58.8 43.8 55.8 45.8 53 44 Z"/><rect x="28" y="25" width="8" height="14" rx="2.4"/></g></svg>"##,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="ag" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff8cc"/><stop offset="45%" stop-color="#f9f1a5"/><stop offset="100%" stop-color="#b9931f"/></linearGradient><linearGradient id="ak" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffce3"/><stop offset="100%" stop-color="#c9a227"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="#09090b"/><rect x="1.5" y="1.5" width="61" height="61" rx="12.5" fill="none" stroke="#f9f1a5" stroke-opacity="0.22" stroke-width="1"/><path d="M15 15 L27 29 L32 47 L37 29 L49 15 L42 15 L32 25 L22 15 Z" fill="#17171d" opacity="0.9"/><path d="M28 29.5 L12 18 C9.2 16 6.2 18 7.2 21.3 L10.6 32 L7.2 42.7 C6.2 46 9.2 48 12 46 L28 34.5 Z" fill="url(#ag)"/><path d="M28 29.5 L12 18 C10.1 16.7 7.9 17.5 7.3 19.8 L15.5 28.5 L28 31 Z" fill="#fffce8" opacity="0.55"/><path d="M28 34.5 L12 46 C10.1 47.3 7.9 46.5 7.3 44.2 L15.5 35.5 L28 33 Z" fill="#5e4708" opacity="0.52"/><path d="M36 29.5 L52 18 C54.8 16 57.8 18 56.8 21.3 L53.4 32 L56.8 42.7 C57.8 46 54.8 48 52 46 L36 34.5 Z" fill="url(#ag)"/><path d="M36 29.5 L52 18 C53.9 16.7 56.1 17.5 56.7 19.8 L48.5 28.5 L36 31 Z" fill="#fffce8" opacity="0.55"/><path d="M36 34.5 L52 46 C53.9 47.3 56.1 46.5 56.7 44.2 L48.5 35.5 L36 33 Z" fill="#5e4708" opacity="0.52"/><polygon points="28,25 32,23.2 36,25 36.5,39 32,40.8 27.5,39" fill="url(#ak)" stroke="#fffce8" stroke-width="0.6" stroke-opacity="0.7"/><polygon points="32,27.2 34.4,32 32,36.8 29.6,32" fill="#0c0c10" stroke="#f9f1a5" stroke-width="0.6" stroke-opacity="0.55"/></svg>"##,
     )
 }
 
@@ -187,6 +187,8 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         // Hands-free voice capture
         .route("/api/voice/listen", post(voice_listen_handler))
         .route("/api/voice/stop", post(voice_stop_handler))
+        .route("/api/voice/tts", post(voice_tts_handler))
+        .route("/api/voice/voices", get(voice_voices_handler))
         // WebSocket Event Bus & Chat Streams
         .route("/ws/fleet", get(ws_fleet_handler))
         .route("/ws/events", get(ws_fleet_handler))

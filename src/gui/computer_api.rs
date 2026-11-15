@@ -13,6 +13,7 @@ pub struct ScreenshotQuery {
     pub hwnd: Option<u64>,
     pub format: Option<String>,
     pub scale: Option<f32>,
+    pub quality: Option<u8>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -47,16 +48,24 @@ pub struct ComputerActionRequest {
 }
 
 /// GET /api/computer/screenshot
-/// Captures full desktop or target window with sub-15ms latency, returning in-memory PNG or Base64 JSON.
+/// Captures full desktop or target window with sub-15ms latency. Encodes JPEG
+/// for the live pane, PNG on request, or Base64 JSON for vision models.
 pub async fn screenshot_handler(
     Query(query): Query<ScreenshotQuery>,
 ) -> Result<impl IntoResponse, (StatusCode, Json<Value>)> {
     let target_hwnd = query.window_id.or(query.hwnd);
 
-    let raw_res = match target_hwnd {
+    let raw_res = tokio::task::spawn_blocking(move || match target_hwnd {
         Some(hwnd) => crate::computer::capture_window_raw(hwnd),
         None => crate::computer::capture_screen_raw(),
-    };
+    })
+    .await
+    .map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": format!("Screen capture task failed: {}", e) })),
+        )
+    })?;
 
     let img = raw_res.map_err(|e| {
         (
@@ -71,28 +80,60 @@ pub async fn screenshot_handler(
         img
     };
 
-    let png_bytes = final_img.to_png();
+    let format = query.format.as_deref().unwrap_or("jpeg");
+    let width = final_img.width;
+    let height = final_img.height;
+    let origin_x = final_img.origin_x;
+    let origin_y = final_img.origin_y;
 
-    if query.format.as_deref() == Some("png") || query.format.as_deref() == Some("raw") {
-        Ok((
-            [(header::CONTENT_TYPE, "image/png")],
+    if format == "png" || format == "raw" {
+        let png_bytes = final_img.to_png();
+        return Ok((
+            [
+                (header::CONTENT_TYPE, "image/png"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
             png_bytes,
-        ).into_response())
-    } else {
-        use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
-        use base64::Engine;
-        let b64 = BASE64_STANDARD.encode(&png_bytes);
-
-        Ok(Json(json!({
-            "status": "ok",
-            "image_base64": b64,
-            "width": final_img.width,
-            "height": final_img.height,
-            "bytes": png_bytes.len(),
-            "window_id": target_hwnd,
-            "hwnd": target_hwnd,
-        })).into_response())
+        )
+            .into_response());
     }
+
+    if format == "jpeg" || format == "jpg" {
+        let quality = query.quality.unwrap_or(74);
+        let jpeg_bytes = tokio::task::spawn_blocking(move || final_img.to_jpeg(quality))
+            .await
+            .map_err(|e| {
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": format!("JPEG encode task failed: {}", e) })),
+                )
+            })?;
+        let mut response = (StatusCode::OK, jpeg_bytes).into_response();
+        let headers = response.headers_mut();
+        headers.insert(header::CONTENT_TYPE, "image/jpeg".parse().unwrap());
+        headers.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+        headers.insert("x-frame-width", width.to_string().parse().unwrap());
+        headers.insert("x-frame-height", height.to_string().parse().unwrap());
+        headers.insert("x-frame-x", origin_x.to_string().parse().unwrap());
+        headers.insert("x-frame-y", origin_y.to_string().parse().unwrap());
+        return Ok(response);
+    }
+
+    let png_bytes = final_img.to_png();
+    use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
+    use base64::Engine;
+    let b64 = BASE64_STANDARD.encode(&png_bytes);
+
+    Ok(Json(json!({
+        "status": "ok",
+        "image_base64": b64,
+        "width": width,
+        "height": height,
+        "bytes": png_bytes.len(),
+        "window_id": target_hwnd,
+        "hwnd": target_hwnd,
+    }))
+    .into_response())
 }
 
 /// GET /api/computer/windows

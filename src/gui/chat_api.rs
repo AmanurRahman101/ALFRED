@@ -78,6 +78,15 @@ pub struct VoiceListenRequest {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+pub struct VoiceTtsRequest {
+    pub text: String,
+    #[serde(default)]
+    pub voice: Option<String>,
+    #[serde(default)]
+    pub rate: Option<i32>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
 pub struct SwitchWorkspaceRequest {
     pub path: String,
 }
@@ -700,6 +709,127 @@ pub async fn voice_stop_handler(State(state): State<Arc<AppState>>) -> impl Into
         Ok(_) => (StatusCode::OK, Json(json!({ "status": "ok" }))),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Neural text-to-speech
+// ---------------------------------------------------------------------------
+// The Edge Read Aloud service is fast, but repeated stock phrases ("On it,
+// Sir.") should not cross the network twice. A tiny bounded memory cache keeps
+// the conversation overlay immediate while staying invisible on the wire.
+
+struct TtsCacheEntry {
+    key: String,
+    audio: Arc<Vec<u8>>,
+    stamp: AtomicU64,
+}
+
+static TTS_CACHE: std::sync::OnceLock<std::sync::Mutex<Vec<TtsCacheEntry>>> =
+    std::sync::OnceLock::new();
+static TTS_STAMP: AtomicU64 = AtomicU64::new(1);
+const TTS_CACHE_MAX: usize = 48;
+
+fn tts_cache_get(key: &str) -> Option<Arc<Vec<u8>>> {
+    let cache = TTS_CACHE.get_or_init(|| std::sync::Mutex::new(Vec::new()));
+    let mut guard = cache.lock().ok()?;
+    let entry = guard.iter_mut().find(|entry| entry.key == key)?;
+    entry.stamp.store(TTS_STAMP.fetch_add(1, Ordering::Relaxed), Ordering::Relaxed);
+    Some(entry.audio.clone())
+}
+
+fn tts_cache_put(key: String, audio: Arc<Vec<u8>>) {
+    let cache = TTS_CACHE.get_or_init(|| std::sync::Mutex::new(Vec::new()));
+    let Ok(mut guard) = cache.lock() else { return };
+    if guard.iter().any(|entry| entry.key == key) {
+        return;
+    }
+    if guard.len() >= TTS_CACHE_MAX {
+        if let Some((oldest, _)) = guard
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, entry)| entry.stamp.load(Ordering::Relaxed))
+        {
+            guard.remove(oldest);
+        }
+    }
+    guard.push(TtsCacheEntry {
+        key,
+        audio,
+        stamp: AtomicU64::new(TTS_STAMP.fetch_add(1, Ordering::Relaxed)),
+    });
+}
+
+/// POST /api/voice/tts — synthesize speech with a premium Edge neural voice.
+pub async fn voice_tts_handler(Json(body): Json<VoiceTtsRequest>) -> Response {
+    use axum::http::header;
+
+    let text = body.text.trim();
+    if text.is_empty() {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "text is required" })))
+            .into_response();
+    }
+    let voice = body
+        .voice
+        .as_deref()
+        .filter(|voice| !voice.trim().is_empty())
+        .unwrap_or(super::tts_edge::DEFAULT_VOICE)
+        .to_string();
+    let rate = body.rate.unwrap_or(0).clamp(-60, 90);
+    let key = format!("{voice}|{rate}|{text}");
+
+    if let Some(audio) = tts_cache_get(&key) {
+        let mut response = (StatusCode::OK, (*audio).clone()).into_response();
+        let headers = response.headers_mut();
+        headers.insert(header::CONTENT_TYPE, "audio/mpeg".parse().unwrap());
+        headers.insert(header::CACHE_CONTROL, "private, max-age=86400".parse().unwrap());
+        headers.insert("x-tts-cache", "hit".parse().unwrap());
+        return response;
+    }
+
+    let started = std::time::Instant::now();
+    match super::tts_edge::synthesize_mp3(text, &voice, rate).await {
+        Ok(audio) => {
+            let elapsed = started.elapsed().as_millis();
+            let audio = Arc::new(audio);
+            tts_cache_put(key, audio.clone());
+            let mut response = (StatusCode::OK, (*audio).clone()).into_response();
+            let headers = response.headers_mut();
+            headers.insert(header::CONTENT_TYPE, "audio/mpeg".parse().unwrap());
+            headers.insert(header::CACHE_CONTROL, "private, max-age=86400".parse().unwrap());
+            headers.insert("x-tts-cache", "miss".parse().unwrap());
+            headers.insert(
+                "x-tts-ms",
+                elapsed.to_string().parse().unwrap_or_else(|_| "0".parse().unwrap()),
+            );
+            response
+        }
+        Err(error) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "error": error, "fallback": "browser" })),
+        )
+            .into_response(),
+    }
+}
+
+/// GET /api/voice/voices — curated neural voices for the settings surface.
+pub async fn voice_voices_handler() -> impl IntoResponse {
+    let voices: Vec<_> = super::tts_edge::CURATED_VOICES
+        .iter()
+        .map(|voice| {
+            json!({
+                "id": voice.id,
+                "label": voice.label,
+                "accent": voice.accent,
+                "gender": voice.gender,
+                "description": voice.description,
+            })
+        })
+        .collect();
+    Json(json!({
+        "engine": "edge-neural",
+        "default": super::tts_edge::DEFAULT_VOICE,
+        "voices": voices,
+    }))
 }
 
 /// POST /api/threads/:id/messages

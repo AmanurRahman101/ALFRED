@@ -42,6 +42,7 @@ unicode-width = "0.2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 axum = { version = "0.7", features = ["ws"] }
 futures-util = "0.3.34"
+tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
 
 # Persistent agent panes: a real ConPTY/Unix PTY per agent, plus a terminal
 # parser so state detection can read the bottom of the live screen. The PTY
@@ -50,6 +51,7 @@ futures-util = "0.3.34"
 portable-pty = { path = "vendor/portable-pty" }
 vt100 = { path = "vendor/vt100" }
 rusqlite = { version = "0.32", features = ["bundled"] }
+jpeg-encoder = "0.6"
 
 [target.'cfg(windows)'.dependencies.windows-sys]
 version = "0.59"

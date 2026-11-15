@@ -1129,16 +1129,48 @@ pub struct CapturedImage {
     pub height: u32,
     #[serde(skip_serializing, default)]
     pub rgba: Vec<u8>,
+    /// Screen coordinate of the top-left captured pixel. Window and
+    /// multi-monitor captures can start away from (0, 0).
+    #[serde(default)]
+    pub origin_x: i32,
+    #[serde(default)]
+    pub origin_y: i32,
 }
 
 impl CapturedImage {
     pub fn new(width: u32, height: u32, rgba: Vec<u8>) -> Self {
-        Self { width, height, rgba }
+        Self { width, height, rgba, origin_x: 0, origin_y: 0 }
+    }
+
+    pub fn with_origin(mut self, x: i32, y: i32) -> Self {
+        self.origin_x = x;
+        self.origin_y = y;
+        self
     }
 
     /// Encode in-memory RGBA pixels directly to standard PNG bytes in <3ms.
     pub fn to_png(&self) -> Vec<u8> {
         encode_png_rgba(self.width, self.height, &self.rgba)
+    }
+
+    /// Encode to baseline JPEG. Far smaller than PNG for photographic desktop
+    /// content, which is what makes the live screen pane feel instant.
+    #[allow(dead_code)]
+    pub fn to_jpeg(&self, quality: u8) -> Vec<u8> {
+        let mut out = Vec::with_capacity((self.rgba.len() / 12).max(1024));
+        let encoder = jpeg_encoder::Encoder::new(&mut out, quality.clamp(1, 95));
+        if encoder
+            .encode(
+                &self.rgba,
+                self.width as u16,
+                self.height as u16,
+                jpeg_encoder::ColorType::Rgba,
+            )
+            .is_err()
+        {
+            return encode_png_rgba(self.width, self.height, &self.rgba);
+        }
+        out
     }
 
     /// Encode to Base64-encoded PNG data string for REST JSON / data URIs.
@@ -1175,6 +1207,8 @@ impl CapturedImage {
             width: dst_w,
             height: dst_h,
             rgba: dst,
+            origin_x: self.origin_x,
+            origin_y: self.origin_y,
         }
     }
 }
@@ -1295,7 +1329,7 @@ pub fn capture_rect_raw(x: i32, y: i32, width: i32, height: i32) -> Result<Captu
             chunk[3] = 255;
         }
 
-        Ok(CapturedImage::new(width as u32, height as u32, pixel_buf))
+        Ok(CapturedImage::new(width as u32, height as u32, pixel_buf).with_origin(x, y))
     }
 }
 

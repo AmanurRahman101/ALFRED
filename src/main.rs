@@ -16,6 +16,7 @@ mod mcp_server;
 mod memory;
 mod telegram;
 mod tools;
+mod tts_edge;
 mod tui;
 mod ui;
 mod workspaces;
@@ -60,22 +61,39 @@ fn voice_command(cfg: &mut Config, rest: &str) {
         }
         "on" => cfg.voice.speak_replies = true,
         "off" => cfg.voice.speak_replies = false,
-        "list" => match tools::voice::installed_voices() {
-            Ok(voices) => {
-                ui::info("  Installed voices:");
-                for v in voices {
-                    let marker = if v == cfg.voice.voice_name { " (current)" } else { "" };
-                    ui::info(&format!("    • {}{}", v, marker));
-                }
-                ui::info("  Set with /voice name <exact voice name>, or /voice rate <n>.");
+        "list" => {
+            let active = if cfg.voice.voice_name.trim().is_empty() {
+                tts_edge::DEFAULT_VOICE
+            } else {
+                cfg.voice.voice_name.as_str()
+            };
+            ui::info("  Neural voices (Edge, recommended):");
+            for v in tts_edge::CURATED_VOICES {
+                let marker = if v.id == active { "  (current)" } else { "" };
+                ui::info(&format!(
+                    "    • {:<38} {:<10} {}{}",
+                    v.id, v.accent, v.description, marker
+                ));
             }
-            Err(e) => ui::warn(&format!("Could not list voices: {}", e)),
-        },
+            ui::info("  Local SAPI voices (offline fallback):");
+            match tools::voice::installed_voices() {
+                Ok(voices) => {
+                    for v in voices {
+                        ui::info(&format!("    • {}", v));
+                    }
+                }
+                Err(e) => ui::warn(&format!("Could not list SAPI voices: {}", e)),
+            }
+            ui::info("  Set with /voice name en-GB-RyanNeural, or /voice rate <n>.");
+        }
         "name" => {
             let name = arg.trim_start_matches("name").trim().to_string();
             if name.is_empty() {
-                ui::warn("Usage: /voice name <exact voice name>  (see /voice list)");
+                ui::warn("Usage: /voice name <voice id>  (see /voice list)");
                 return;
+            }
+            if !name.starts_with("en-") && !tts_edge::is_known_voice(&name) && name != "sapi" {
+                ui::warn("That does not look like a neural voice id. Falling back to SAPI for this name.");
             }
             cfg.voice.voice_name = name;
         }

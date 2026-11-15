@@ -12,6 +12,8 @@ pub mod computer;
 pub mod computer_api;
 pub mod server;
 pub mod telemetry;
+#[path = "../tts_edge.rs"]
+pub mod tts_edge;
 pub mod window;
 pub mod ws;
 
