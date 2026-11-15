@@ -78,13 +78,18 @@
   --shadow-panel: 0 6px 12px rgba(0, 0, 0, 0.55);
 
   /* Motion & Tactile Timing — Disney Slow-in/Slow-out + Doherty <100ms */
+  interpolate-size: allow-keywords;
   --sidebar-w: 272px;
   --motion-instant: 75ms;
   --motion-fast: 140ms;
   --motion-base: 210ms;
   --motion-panel: 280ms;
+  --dur-sidebar-open: 360ms;
+  --dur-sidebar-close: 280ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-sidebar-open: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-sidebar-close: cubic-bezier(0.32, 0.04, 0.24, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-in-out-cubic: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-spring: cubic-bezier(0.22, 1.28, 0.36, 1);
@@ -141,11 +146,26 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    interpolate-size: numeric-only;
+  }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  .sidebar,
+  .sidebar > *,
+  .sidebar::after,
+  #btnToggleSidebar svg,
+  #btnToggleSidebar .sidebar-icon-divider {
+    transition: none !important;
+  }
+  .app-shell.sidebar-hidden .sidebar,
+  .app-shell.sidebar-hidden .sidebar > * {
+    filter: none !important;
+    transform: none !important;
   }
 }
 
@@ -219,20 +239,22 @@ body.obsidian-theme {
   background-color: var(--bg);
 }
 
-/* Desktop sidebar collapse: GPU width + translate3d + opacity (zero snap, zero text reflow) */
+/* Desktop sidebar collapse: constant-width physical glide + zero internal reflow */
 .app-shell.sidebar-hidden .sidebar {
-  width: 0;
-  min-width: 0;
+  margin-left: calc(-1 * var(--sidebar-w, 272px));
   border-right-color: transparent;
   opacity: 0;
-  transform: translate3d(-14px, 0, 0);
+  filter: blur(3px);
+  transform: translate3d(-24px, 0, 0) scale(0.98);
+  box-shadow: none;
   pointer-events: none;
   transition:
-    width 220ms var(--ease-in-out-cubic),
-    min-width 220ms var(--ease-in-out-cubic),
-    transform 220ms var(--ease-in-out-cubic),
-    opacity 160ms var(--ease-in-out-cubic),
-    border-color 200ms var(--ease-in-out-cubic);
+    margin-left var(--dur-sidebar-close) var(--ease-sidebar-close),
+    transform var(--dur-sidebar-close) var(--ease-sidebar-close),
+    opacity 180ms var(--ease-in-out-cubic),
+    filter 220ms var(--ease-in-out-cubic),
+    border-color 180ms var(--ease-in-out-cubic),
+    box-shadow 180ms var(--ease-in-out-cubic);
 }
 
 /* Mobile-only chrome lives here; the desktop sidebar never shows it. */
@@ -254,21 +276,60 @@ body.obsidian-theme {
    Sidebar — DeepSeek Harness rhythm + Alfred Savile Row craft
    ══════════════════════════════════════════════════════════════════════ */
 .sidebar {
+  position: relative;
   width: var(--sidebar-w, 272px);
   min-width: var(--sidebar-w, 272px);
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
+  margin-left: 0;
   background: linear-gradient(180deg, #111114 0%, #0c0c0e 100%);
   border-right: 1px solid var(--border);
+  box-shadow: 12px 0 36px -14px rgba(0, 0, 0, 0.55);
   overflow: hidden;
-  will-change: width, min-width, transform, opacity;
+  contain: style;
+  transform-origin: left center;
+  transform: translate3d(0, 0, 0) scale(1);
+  opacity: 1;
+  filter: blur(0px);
+  will-change: margin-left, transform, opacity;
   transition:
-    width var(--motion-panel) var(--ease-out-expo),
-    min-width var(--motion-panel) var(--ease-out-expo),
-    transform var(--motion-panel) var(--ease-out-expo),
+    margin-left var(--dur-sidebar-open) var(--ease-sidebar-open),
+    transform var(--dur-sidebar-open) var(--ease-sidebar-open),
+    opacity 260ms var(--ease-sidebar-open) 30ms,
+    filter 300ms var(--ease-sidebar-open),
+    border-color var(--dur-sidebar-open) var(--ease-sidebar-open),
+    box-shadow var(--dur-sidebar-open) var(--ease-sidebar-open);
+}
+
+/* Savile Row champagne-gold specular gleam along hinge edge during glide */
+.sidebar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2px;
+  pointer-events: none;
+  z-index: 6;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(249, 241, 165, 0.42) 28%,
+    rgba(249, 241, 165, 0.78) 50%,
+    rgba(249, 241, 165, 0.42) 72%,
+    transparent 100%
+  );
+  opacity: 0;
+  transform: scaleY(0.45);
+  transition:
     opacity 220ms var(--ease-out-expo),
-    border-color var(--motion-panel) var(--ease-out-expo);
+    transform 340ms var(--ease-out-expo);
+}
+.app-shell[data-sidebar-animating="true"] .sidebar::after {
+  opacity: 0.92;
+  transform: scaleY(1);
+  box-shadow: 0 0 12px rgba(249, 241, 165, 0.28);
 }
 
 /* Lock inner child widths during sidebar glide so items never wrap + Common Fate stagger */
@@ -279,17 +340,21 @@ body.obsidian-theme {
 .sidebar-footer {
   min-width: calc(var(--sidebar-w, 272px) - 1px);
   transition:
-    transform var(--motion-panel) var(--ease-out-expo),
-    opacity 220ms var(--ease-out-expo);
+    transform var(--dur-sidebar-open) var(--ease-sidebar-open),
+    opacity 280ms var(--ease-sidebar-open);
 }
-.sidebar-top { transition-delay: 15ms; }
-.workspaces-header-bar { transition-delay: 30ms; }
-.sessions-scroll { transition-delay: 40ms; }
-.sidebar-footer { transition-delay: 50ms; }
+.sidebar-top { transition-delay: 20ms; }
+.workspaces-header-bar { transition-delay: 40ms; }
+.sidebar-search-collapsible { transition-delay: 50ms; }
+.sessions-scroll { transition-delay: 60ms; }
+.sidebar-footer { transition-delay: 80ms; }
 
 .app-shell.sidebar-hidden .sidebar > * {
-  transform: translate3d(-12px, 0, 0);
+  transform: translate3d(-16px, 0, 0);
   opacity: 0;
+  transition:
+    transform 200ms var(--ease-sidebar-close),
+    opacity 140ms var(--ease-in-out-cubic);
   transition-delay: 0ms;
 }
 
@@ -545,7 +610,8 @@ body.obsidian-theme {
   transition:
     grid-template-rows var(--motion-base) var(--ease-out-expo),
     opacity var(--motion-fast) var(--ease-out-expo),
-    padding var(--motion-base) var(--ease-out-expo);
+    padding var(--motion-base) var(--ease-out-expo),
+    transform var(--dur-sidebar-open) var(--ease-sidebar-open);
 }
 
 .sidebar-search-collapsible.is-open {
@@ -4362,36 +4428,51 @@ kbd { white-space: nowrap; }
 @media (max-width: 640px) {
   /* Sidebar becomes a smooth GPU-accelerated off-canvas drawer */
   :root { --sidebar-w: min(88vw, 300px); }
-  .sidebar {
+  .sidebar,
+  .app-shell.sidebar-hidden .sidebar {
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 90;
     width: var(--sidebar-w);
     min-width: var(--sidebar-w);
+    margin-left: 0;
     display: flex;
     transform: translate3d(-105%, 0, 0);
     opacity: 0;
+    filter: none;
     pointer-events: none;
     box-shadow: var(--shadow-panel);
+    border-right-color: var(--border);
     transition:
-      transform var(--motion-panel) var(--ease-out-expo),
-      opacity 200ms var(--ease-out-expo);
+      transform var(--dur-sidebar-close) var(--ease-sidebar-close),
+      opacity 200ms var(--ease-in-out-cubic);
   }
 
-  .sidebar > * {
-    transform: translate3d(-10px, 0, 0);
+  .sidebar > *,
+  .app-shell.sidebar-hidden .sidebar > * {
+    transform: translate3d(-14px, 0, 0);
     opacity: 0;
+    transition-delay: 0ms;
   }
 
-  .app-shell.sidebar-open .sidebar {
+  .app-shell.sidebar-open .sidebar,
+  .app-shell.sidebar-hidden.sidebar-open .sidebar {
     transform: translate3d(0, 0, 0);
     opacity: 1;
+    filter: none;
     pointer-events: auto;
+    transition:
+      transform var(--dur-sidebar-open) var(--ease-sidebar-open),
+      opacity 240ms var(--ease-sidebar-open);
   }
 
-  .app-shell.sidebar-open .sidebar > * {
+  .app-shell.sidebar-open .sidebar > *,
+  .app-shell.sidebar-hidden.sidebar-open .sidebar > * {
     transform: translate3d(0, 0, 0);
     opacity: 1;
+    transition:
+      transform var(--dur-sidebar-open) var(--ease-sidebar-open),
+      opacity 260ms var(--ease-sidebar-open);
   }
 
   .sidebar .sidebar-mobile-close { display: flex; }
@@ -7103,16 +7184,34 @@ body.tools-hidden .message-card .tool-summary-card:not(.has-failure) { display: 
   transition-duration: var(--motion-instant, 75ms);
 }
 
-/* Secondary Action: sidebar toggle icon cues panel movement direction */
+/* Secondary Action: sidebar toggle icon & inner divider cue panel movement direction */
 #btnToggleSidebar svg {
-  transition: transform 200ms var(--ease-spring);
+  transition: transform 240ms var(--ease-spring), color 180ms var(--ease-out);
+}
+#btnToggleSidebar .sidebar-icon-divider {
+  transition: transform 280ms var(--ease-spring), opacity 200ms var(--ease-out);
 }
 .app-shell:not(.sidebar-hidden) #btnToggleSidebar:hover svg {
   transform: translate3d(-1.5px, 0, 0);
 }
+.app-shell:not(.sidebar-hidden) #btnToggleSidebar:hover .sidebar-icon-divider {
+  transform: translate3d(-1.5px, 0, 0);
+}
+.app-shell.sidebar-hidden #btnToggleSidebar .sidebar-icon-divider {
+  transform: translate3d(-3px, 0, 0);
+  opacity: 0.72;
+}
 .app-shell.sidebar-hidden #btnToggleSidebar:hover svg {
   transform: translate3d(2px, 0, 0);
   color: var(--accent);
+}
+.app-shell.sidebar-hidden #btnToggleSidebar:hover .sidebar-icon-divider {
+  transform: translate3d(0px, 0, 0);
+  opacity: 1;
+}
+#btnToggleSidebar.is-toggling svg {
+  transform: scale(0.9);
+  transition-duration: var(--motion-instant, 75ms);
 }
 
 /* Moving in Arcs: send arrow flies in a subtle diagonal arc on hover, snaps on press */

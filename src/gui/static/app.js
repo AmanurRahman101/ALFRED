@@ -4581,18 +4581,63 @@ class AlfredApp {
     return window.matchMedia('(max-width: 640px)').matches;
   }
 
+  _markSidebarAnimating(shell, durationMs = 380) {
+    if (!shell) return;
+    const sidebar = document.getElementById('sidebar');
+    const toggle = document.getElementById('btnToggleSidebar');
+
+    if (toggle) {
+      toggle.classList.add('is-toggling');
+      clearTimeout(this._toggleBtnTimer);
+      this._toggleBtnTimer = setTimeout(() => toggle.classList.remove('is-toggling'), 150);
+    }
+
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      delete shell.dataset.sidebarAnimating;
+      this._applyMainPaneBreakpoints?.();
+      window.dispatchEvent(new Event('resize'));
+      return;
+    }
+
+    shell.dataset.sidebarAnimating = 'true';
+    clearTimeout(this._sidebarAnimTimer);
+    if (this._sidebarTransitionEnd && sidebar) {
+      sidebar.removeEventListener('transitionend', this._sidebarTransitionEnd);
+      this._sidebarTransitionEnd = null;
+    }
+
+    const settle = () => {
+      clearTimeout(this._sidebarAnimTimer);
+      if (this._sidebarTransitionEnd && sidebar) {
+        sidebar.removeEventListener('transitionend', this._sidebarTransitionEnd);
+        this._sidebarTransitionEnd = null;
+      }
+      if (shell.dataset.sidebarAnimating === 'true') {
+        delete shell.dataset.sidebarAnimating;
+        this._applyMainPaneBreakpoints?.();
+        window.dispatchEvent(new Event('resize'));
+      }
+    };
+
+    if (sidebar) {
+      this._sidebarTransitionEnd = (e) => {
+        if (e.target === sidebar && (e.propertyName === 'margin-left' || e.propertyName === 'transform')) {
+          settle();
+        }
+      };
+      sidebar.addEventListener('transitionend', this._sidebarTransitionEnd);
+    }
+
+    this._sidebarAnimTimer = setTimeout(settle, durationMs);
+  }
+
   toggleSidebar() {
     const shell = document.getElementById('appShell');
     if (!shell) return;
 
-    shell.dataset.sidebarAnimating = 'true';
-    clearTimeout(this._sidebarAnimTimer);
-    this._sidebarAnimTimer = setTimeout(() => {
-      delete shell.dataset.sidebarAnimating;
-      window.dispatchEvent(new Event('resize'));
-    }, 295);
-
     if (this.isMobileSidebar()) {
+      const opening = !shell.classList.contains('sidebar-open');
+      this._markSidebarAnimating(shell, opening ? 390 : 310);
       const isOpen = shell.classList.toggle('sidebar-open');
       document.getElementById('sidebarBackdrop')?.classList.toggle('open', isOpen);
       this.updateSidebarA11y();
@@ -4602,6 +4647,8 @@ class AlfredApp {
       return;
     }
 
+    const opening = shell.classList.contains('sidebar-hidden');
+    this._markSidebarAnimating(shell, opening ? 390 : 310);
     shell.classList.toggle('sidebar-hidden');
     this.updateSidebarA11y();
   }
@@ -4611,6 +4658,9 @@ class AlfredApp {
     const shell = document.getElementById('appShell');
     if (!shell) return;
     const wasOpen = shell.classList.contains('sidebar-open');
+    if (wasOpen) {
+      this._markSidebarAnimating(shell, 310);
+    }
     shell.classList.remove('sidebar-open');
     document.getElementById('sidebarBackdrop')?.classList.remove('open');
     this.updateSidebarA11y();
@@ -6730,11 +6780,13 @@ class AlfredApp {
     if (!main || !shell) return;
 
     const apply = () => {
+      if (shell.dataset.sidebarAnimating === 'true') return;
       const width = main.getBoundingClientRect().width;
       shell.classList.toggle('main-sm', width < 760);
       shell.classList.toggle('main-xs', width < 460);
     };
 
+    this._applyMainPaneBreakpoints = apply;
     apply();
     if (typeof ResizeObserver !== 'undefined') {
       this._mainResizeObserver?.disconnect();
