@@ -541,8 +541,30 @@ pub async fn switch_workspace_handler(
 
 /// GET /api/brain
 /// Returns the active brain/model plus the full selectable catalog.
-pub async fn get_brain_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    (StatusCode::OK, Json(state.chat_backend.brain_state()))
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct BrainQuery {
+    pub refresh: Option<String>,
+}
+
+pub async fn get_brain_handler(
+    State(state): State<Arc<AppState>>,
+    axum::extract::Query(query): axum::extract::Query<BrainQuery>,
+) -> impl IntoResponse {
+    let backend = Arc::clone(&state.chat_backend);
+    let do_refresh = matches!(
+        query.refresh.as_deref().map(str::trim),
+        Some("1" | "true" | "TRUE" | "yes" | "YES")
+    );
+    let payload = tokio::task::spawn_blocking(move || {
+        if do_refresh {
+            backend.refresh_brain_state()
+        } else {
+            backend.brain_state()
+        }
+    })
+    .await
+    .unwrap_or_else(|_| state.chat_backend.brain_state());
+    (StatusCode::OK, Json(payload))
 }
 
 /// POST /api/brain — switch provider and/or model, persisting the choice.

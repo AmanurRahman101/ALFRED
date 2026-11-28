@@ -95,6 +95,39 @@ impl Jobs {
         }
     }
 
+    #[cfg(test)]
+    pub fn for_test_jobs(items: &[(&str, &str, &str)]) -> Self {
+        let mut map = BTreeMap::new();
+        for (idx, (agent, status, prompt)) in items.iter().enumerate() {
+            let id = format!("test-job-{}", idx + 1);
+            map.insert(
+                id.clone(),
+                Job {
+                    id,
+                    agent: (*agent).to_string(),
+                    prompt: (*prompt).to_string(),
+                    title: String::new(),
+                    cwd: "ALFRED".to_string(),
+                    status: (*status).to_string(),
+                    pid: None,
+                    exit_code: if *status == "done" { Some(0) } else { None },
+                    started: "00:00:00".to_string(),
+                    finished: None,
+                    output_tail: "working cleanly".to_string(),
+                    reported: false,
+                },
+            );
+        }
+        Self {
+            inner: Arc::new(Mutex::new(map)),
+            counter: Arc::new(AtomicU64::new((items.len() as u64) + 1)),
+            live_cache: Arc::new(Mutex::new(Some((std::time::Instant::now(), Vec::new())))),
+            is_refreshing: Arc::new(AtomicBool::new(false)),
+            stdins: Arc::new(Mutex::new(BTreeMap::new())),
+            observer: Arc::new(Mutex::new(None)),
+        }
+    }
+
     pub fn set_observer(&self, observer: JobObserver) {
         if let Ok(mut guard) = self.observer.lock() {
             *guard = Some(observer);

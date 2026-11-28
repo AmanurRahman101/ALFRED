@@ -46,6 +46,7 @@ pub struct AlfredChatBackend {
 
 impl AlfredChatBackend {
     pub fn new(config: Config, memory: Arc<Mutex<Memory>>, jobs: Jobs) -> Self {
+        crate::config::warm_model_catalog_async();
         Self {
             config: Arc::new(Mutex::new(config)),
             memory,
@@ -291,7 +292,7 @@ impl ChatBackend for AlfredChatBackend {
             .map(|m| {
                 serde_json::json!({
                     "provider": m.provider,
-                    "provider_short": short_provider(m.provider).0,
+                    "provider_short": short_provider(&m.provider).0,
                     "id": m.id,
                     "label": m.label,
                     "active": m.id == active_model && m.provider == active_provider,
@@ -319,6 +320,11 @@ impl ChatBackend for AlfredChatBackend {
             "providers": provider_list,
             "models": models,
         })
+    }
+
+    fn refresh_brain_state(&self) -> serde_json::Value {
+        let _ = crate::config::refresh_models_catalog();
+        self.brain_state()
     }
 
     /// Switches the active brain and/or model, persisting to ~/.alfred/config.toml.

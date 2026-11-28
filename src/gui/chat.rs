@@ -309,6 +309,11 @@ pub trait ChatBackend: Send + Sync {
         })
     }
 
+    /// Re-scans CLI harnesses, local configs, and model APIs, then returns updated state.
+    fn refresh_brain_state(&self) -> serde_json::Value {
+        self.brain_state()
+    }
+
     /// Switches the active brain and/or model, persisting the choice.
     fn switch_brain(&self, _provider: &str, _model: &str) -> Result<serde_json::Value, String> {
         Err("Brain switching is not available in this runtime".to_string())

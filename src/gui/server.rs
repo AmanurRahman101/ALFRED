@@ -25,38 +25,107 @@ use crate::Jobs;
 
 /// Embedded SPA assets compiled directly into the binary.
 pub const INDEX_HTML: &str = include_str!("static/index.html");
+pub const TOKENS_CSS: &str = include_str!("static/tokens.css");
+pub const BASE_CSS: &str = include_str!("static/base.css");
 pub const STYLE_CSS: &str = include_str!("static/style.css");
 pub const APP_JS: &str = include_str!("static/app.js");
+pub const FONT_MONA_SANS: &[u8] = include_bytes!("static/fonts/mona-sans-1.woff2");
+pub const FONT_JETBRAINS_MONO: &[u8] = include_bytes!("static/fonts/jetbrains-mono-1.woff2");
+pub const FONT_SYNE: &[u8] = include_bytes!("static/fonts/syne-1.woff2");
 
 /// Serves the single-page application entry point.
 pub async fn index_handler() -> impl IntoResponse {
     (
-        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store, max-age=0"),
+        ],
         INDEX_HTML,
+    )
+}
+
+/// Serves the design tokens stylesheet.
+pub async fn tokens_handler() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store, max-age=0"),
+        ],
+        TOKENS_CSS,
+    )
+}
+
+/// Serves the base reset stylesheet.
+pub async fn base_css_handler() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store, max-age=0"),
+        ],
+        BASE_CSS,
     )
 }
 
 /// Serves the compiled CSS styling.
 pub async fn style_handler() -> impl IntoResponse {
     (
-        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        [
+            (header::CONTENT_TYPE, "text/css; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store, max-age=0"),
+        ],
         STYLE_CSS,
+    )
+}
+
+/// Serves the bundled Mona Sans UI typeface.
+pub async fn font_mona_handler() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "font/woff2"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        FONT_MONA_SANS,
+    )
+}
+
+/// Serves the bundled JetBrains Mono monospace typeface.
+pub async fn font_jetbrains_handler() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "font/woff2"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        FONT_JETBRAINS_MONO,
+    )
+}
+
+/// Serves the bundled Syne display typeface for the ALFRED brand mark.
+pub async fn font_syne_handler() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "font/woff2"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        ],
+        FONT_SYNE,
     )
 }
 
 /// Serves the compiled JavaScript ESM bundle.
 pub async fn app_js_handler() -> impl IntoResponse {
     (
-        [(header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        [
+            (header::CONTENT_TYPE, "application/javascript; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store, max-age=0"),
+        ],
         APP_JS,
     )
 }
 
-/// Serves the embedded SVG favicon — the sleek 3D Agent-Butler emblem.
+/// Serves the embedded SVG favicon — Gotham Wing Bow Tie emblem.
 pub async fn favicon_handler() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "image/svg+xml")],
-        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="ag" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fff8cc"/><stop offset="45%" stop-color="#f9f1a5"/><stop offset="100%" stop-color="#b9931f"/></linearGradient><linearGradient id="ak" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#fffce3"/><stop offset="100%" stop-color="#c9a227"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="#09090b"/><rect x="1.5" y="1.5" width="61" height="61" rx="12.5" fill="none" stroke="#f9f1a5" stroke-opacity="0.22" stroke-width="1"/><path d="M15 15 L27 29 L32 47 L37 29 L49 15 L42 15 L32 25 L22 15 Z" fill="#17171d" opacity="0.9"/><path d="M28 29.5 L12 18 C9.2 16 6.2 18 7.2 21.3 L10.6 32 L7.2 42.7 C6.2 46 9.2 48 12 46 L28 34.5 Z" fill="url(#ag)"/><path d="M28 29.5 L12 18 C10.1 16.7 7.9 17.5 7.3 19.8 L15.5 28.5 L28 31 Z" fill="#fffce8" opacity="0.55"/><path d="M28 34.5 L12 46 C10.1 47.3 7.9 46.5 7.3 44.2 L15.5 35.5 L28 33 Z" fill="#5e4708" opacity="0.52"/><path d="M36 29.5 L52 18 C54.8 16 57.8 18 56.8 21.3 L53.4 32 L56.8 42.7 C57.8 46 54.8 48 52 46 L36 34.5 Z" fill="url(#ag)"/><path d="M36 29.5 L52 18 C53.9 16.7 56.1 17.5 56.7 19.8 L48.5 28.5 L36 31 Z" fill="#fffce8" opacity="0.55"/><path d="M36 34.5 L52 46 C53.9 47.3 56.1 46.5 56.7 44.2 L48.5 35.5 L36 33 Z" fill="#5e4708" opacity="0.52"/><polygon points="28,25 32,23.2 36,25 36.5,39 32,40.8 27.5,39" fill="url(#ak)" stroke="#fffce8" stroke-width="0.6" stroke-opacity="0.7"/><polygon points="32,27.2 34.4,32 32,36.8 29.6,32" fill="#0c0c10" stroke="#f9f1a5" stroke-width="0.6" stroke-opacity="0.55"/></svg>"##,
+        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#000000"/><rect x="1" y="1" width="62" height="62" rx="13" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5"/><g transform="translate(8 8) scale(2)" fill="#f0f2f5"><path d="M1.4 5.2L9.0 9.4V14.4C6.4 14.4 4.2 15.7 2.6 18.2C2.3 14.1 2.0 9.8 1.4 5.2Z"/><path d="M12 7.5L13.7 9.1V14.9L12 16.5L10.3 14.9V9.1L12 7.5Z"/><path d="M22.6 5.2L15.0 9.4V14.4C17.6 14.4 19.8 15.7 21.4 18.2C21.7 14.1 22.0 9.8 22.6 5.2Z"/></g></svg>"##,
     )
 }
 
@@ -105,6 +174,7 @@ pub struct GuiServerHandle {
     pub port: u16,
     pub shutdown_tx: Option<oneshot::Sender<()>>,
     pub join_handle: Option<std::thread::JoinHandle<()>>,
+    pub nlip: Arc<NlipHub>,
 }
 
 impl GuiServerHandle {
@@ -114,6 +184,10 @@ impl GuiServerHandle {
 
     pub fn ws_url(&self) -> String {
         format!("ws://{}:{}/ws/fleet", self.host, self.port)
+    }
+
+    pub fn enable_nlip_persistence(&self, path: std::path::PathBuf) {
+        self.nlip.enable_persistence(path);
     }
 
     /// Triggers graceful shutdown and awaits completion of the server background thread.
@@ -133,7 +207,12 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         // Embedded Static SPA
         .route("/", get(index_handler))
         .route("/index.html", get(index_handler))
+        .route("/tokens.css", get(tokens_handler))
+        .route("/base.css", get(base_css_handler))
         .route("/style.css", get(style_handler))
+        .route("/fonts/mona-sans-1.woff2", get(font_mona_handler))
+        .route("/fonts/jetbrains-mono-1.woff2", get(font_jetbrains_handler))
+        .route("/fonts/syne-1.woff2", get(font_syne_handler))
         .route("/app.js", get(app_js_handler))
         .route("/favicon.ico", get(favicon_handler))
         // Health & Telemetry
@@ -206,6 +285,7 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/computer/status", get(status_handler))
         // ECMA-430 NLIP Server & Universal Agent Client REST API (SafeOSE Area 01)
         .route("/nlip", post(nlip_server_post_handler))
+        .route("/nlip/", post(nlip_server_post_handler))
         .route("/nlip/capabilities", get(nlip_capabilities_handler))
         .route("/.well-known/nlip-agent.json", get(nlip_capabilities_handler))
         .route("/api/nlip/agents", get(list_nlip_agents_handler).post(register_nlip_agent_handler))
@@ -214,6 +294,18 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route("/api/nlip/send", post(send_nlip_message_handler))
         .route("/api/nlip/delegate", post(delegate_nlip_handler))
         .route("/api/nlip/exchanges", get(list_nlip_exchanges_handler))
+        .route("/api/nlip/tokens", get(list_nlip_tokens_handler))
+        .route("/api/nlip/tokens/revoke", post(revoke_nlip_token_handler))
+        .route("/api/nlip/audit/verify", get(verify_nlip_audit_handler))
+        .route("/api/nlip/benchmark", post(run_nlip_benchmark_handler))
+        // Zero-Install Cryptographic Peer Pairing Relay & Dynamic OpenAPI 3.1 Action Spec
+        .route("/api/nlip/invites", get(list_nlip_invites_handler).post(create_nlip_invite_handler))
+        .route("/api/nlip/invites/revoke", post(revoke_nlip_invite_handler))
+        .route("/api/nlip/openapi.yaml", get(nlip_openapi_yaml_handler))
+        .route("/pair/:code", get(nlip_pair_page_handler))
+        .route("/pair/:code/join", post(nlip_pair_join_handler))
+        .route("/pair/:code/poll", post(nlip_pair_poll_handler))
+        .route("/pair/:code/reply", post(nlip_pair_reply_handler))
         .with_state(state)
 }
 
@@ -286,7 +378,7 @@ pub fn start_gui_server_with_chat(
         threads,
         harnesses,
         panes,
-        nlip,
+        nlip: nlip.clone(),
     });
 
     let router = create_router(state.clone());
@@ -348,6 +440,7 @@ pub fn start_gui_server_with_chat(
         port: selected_port,
         shutdown_tx: Some(shutdown_tx),
         join_handle: Some(join_handle),
+        nlip,
     };
 
     if gui_cfg.open_window {

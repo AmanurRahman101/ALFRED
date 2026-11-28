@@ -68,7 +68,7 @@ pub fn launch_desktop_window(url: &str) -> anyhow::Result<()> {
 
             let spawn_res = Command::new(edge_path)
                 .arg(format!("--app={}", url))
-                .arg("--window-size=1280,820")
+                .arg("--window-size=1480,940")
                 .arg(format!("--user-data-dir={}", profile_dir.display()))
                 .arg("--no-first-run")
                 .arg("--no-default-browser-check")

@@ -908,7 +908,10 @@ fn main() {
         println!("  Starting embedded server on port {}...", port);
 
         let handle = match alfred_gui::start_gui_server_with_chat(jobs, gui_cfg, chat_backend) {
-            Ok(h) => h,
+            Ok(h) => {
+                h.enable_nlip_persistence(config::alfred_home().join("nlip_state.json"));
+                h
+            }
             Err(e) => {
                 eprintln!("Failed to start GUI server: {}", e);
                 std::process::exit(1);

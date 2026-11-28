@@ -1,0 +1,192 @@
+@font-face {
+  font-family: "Mona Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url("/fonts/mona-sans-1.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Mona Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url("/fonts/mona-sans-1.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Mona Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url("/fonts/mona-sans-1.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-1.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono-1.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Syne";
+  font-style: normal;
+  font-weight: 700 800;
+  font-display: swap;
+  src: url("/fonts/syne-1.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: dark;
+
+  /* 4px Spacing Scale */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+  --space-4xl: 96px;
+
+  /* Type Scale (App) */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem;
+  --text-display: 1.728rem;
+  --text-section: 1.2rem;
+  --text-title: 1rem;
+  --text-lead: 1rem;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-panel-open: 280ms;
+  --dur-panel-close: 220ms;
+  --dur-long: 420ms;
+
+  /* Layout & Layers */
+  --sidebar-w: 256px;
+  --dock-panel-w: 408px;
+  --topbar-h: 46px;
+  --container: 1440px;
+  --gutter: 32px;
+  --gap-columns: 24px;
+  --section-gap-s: 64px;
+  --section-gap: 96px;
+  --section-gap-l: 128px;
+  --z-base: 1;
+  --z-raised: 10;
+  --z-dropdown: 100;
+  --z-sticky: 200;
+  --z-sticky-nav: 300;
+  --z-modal: 400;
+  --z-toast: 500;
+  --z-tooltip: 600;
+
+  /* Pure-Black Savile Neutral Surface Hierarchy */
+  --color-paper: #000000;
+  --color-paper-rail: #070708;
+  --color-paper-2: #0f0f11;
+  --color-paper-3: #17171a;
+  --color-paper-4: #1f1f24;
+  --color-well: #050506;
+  --color-backdrop: rgba(0, 0, 0, 0.78);
+  --color-scrim-light: rgba(255, 255, 255, 0.05);
+  --color-scrim-hover: rgba(255, 255, 255, 0.08);
+  --color-scrim-active: rgba(255, 255, 255, 0.12);
+
+  /* Neutral High-Contrast Ink */
+  --color-ink: #f4f4f6;
+  --color-ink-2: #b8b8c2;
+  --color-muted: #8c8c96;
+
+  /* Structural Hairlines & 3:1 Field Edges */
+  --color-rule: rgba(255, 255, 255, 0.10);
+  --color-rule-strong: rgba(255, 255, 255, 0.20);
+  --color-field-edge: #787a85;
+
+  /* Burnished Silver Action + Surgical Ice-Cobalt Signal */
+  --color-accent: #f0f2f5;
+  --color-accent-hover: #ffffff;
+  --color-accent-ink: #000000;
+  --color-focus: #7ec8f2;
+  --color-focus-soft: rgba(126, 200, 242, 0.12);
+  --color-focus-line: rgba(126, 200, 242, 0.36);
+  --color-selection: rgba(126, 200, 242, 0.22);
+
+  /* Semantic Status */
+  --color-success: #5bc794;
+  --color-success-soft: rgba(91, 199, 148, 0.14);
+  --color-success-line: rgba(91, 199, 148, 0.36);
+  --color-warn: #e2b354;
+  --color-warn-soft: rgba(226, 179, 84, 0.14);
+  --color-warn-line: rgba(226, 179, 84, 0.38);
+  --color-error: #ec6d79;
+  --color-error-soft: rgba(236, 109, 121, 0.14);
+  --color-error-line: rgba(236, 109, 121, 0.38);
+
+  /* Diff & Syntax Highlights */
+  --color-diff-add-bg: rgba(91, 199, 148, 0.10);
+  --color-diff-del-bg: rgba(236, 109, 121, 0.10);
+  --color-ansi-black: #1c1c21;
+  --color-ansi-red: #ec6d79;
+  --color-ansi-green: #5bc794;
+  --color-ansi-yellow: #e2b354;
+  --color-ansi-blue: #7ec8f2;
+  --color-ansi-magenta: #c4a3f0;
+  --color-ansi-cyan: #6bd3cf;
+  --color-ansi-white: #d8d8df;
+  --color-ansi-bright-black: #7b7b85;
+  --color-ansi-bright-red: #ff8e99;
+  --color-ansi-bright-green: #80dfb2;
+  --color-ansi-bright-yellow: #f5cd79;
+  --color-ansi-bright-blue: #a4dbf9;
+  --color-ansi-bright-magenta: #d9c4f7;
+  --color-ansi-bright-cyan: #94e8e5;
+  --color-ansi-bright-white: #ffffff;
+
+  /* Disabled 3-Channel Contract */
+  --color-disabled-bg: #121215;
+  --color-disabled-ink: #858592;
+  --color-disabled-border: rgba(255, 255, 255, 0.08);
+
+  /* Typography */
+  --font-display: "Mona Sans", system-ui, -apple-system, sans-serif;
+  --font-body: "Mona Sans", system-ui, -apple-system, sans-serif;
+  --font-outlier: "Syne", "Mona Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", monospace;
+  --tracking-display: -0.025em;
+
+  /* Geometry */
+  --radius-card: 10px;
+  --radius-ctl: 8px;
+  --radius-sm: 4px;
+  --radius-pill: 999px;
+  --rule-hair: 1px;
+  --shadow-card: none;
+  --shadow-elevated: 0 12px 32px rgba(0, 0, 0, 0.85);
+}
