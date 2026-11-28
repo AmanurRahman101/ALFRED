@@ -4,16 +4,16 @@
 **Paper:** [`docs/SAFEOSE27_PAPER.pdf`](SAFEOSE27_PAPER.pdf) · **Code:** <https://github.com/AmanurRahman101/ALFRED>
 
 Plain words, short sentences. Read one block at a time; each block begins when its
-caption appears, and each block finishes while the matching action is still on screen,
-so you never have to talk over a cut. Speech totals about 2 min 31 s of the 3 min 19 s,
-which leaves room to breathe.
+chapter label appears, and each block finishes while the matching screen is still in
+frame, so you never have to talk over a cut. Speech totals about 2 min 29 s of the
+3 min 19 s, which leaves room to breathe.
 
-| # | Starts | Speaks for | Caption | What you are looking at |
-|---|--------|-----------|---------|--------------------------|
-| 1 | 0:00.0 | 0:42.8 | 01 · Why this exists | Empty workbench, then the dock opens to the built-in agents |
+| # | Starts | Speaks for | Chapter label | What you are looking at |
+|---|--------|-----------|---------------|--------------------------|
+| 1 | 0:00.0 | 0:42.8 | 01 · Why this exists | Title card, empty workbench, then the agent dock |
 | 2 | 0:48.6 | 0:24.1 | 02 · Adding an agent | Python and Node agents appear, each marked verified |
 | 3 | 1:22.4 | 0:16.5 | 03 · A real message | A JSON message goes out, the agent's verdict comes back |
-| 4 | 1:45.7 | 0:27.5 | 04 · Stopping an attack | The attack is typed in, then `char_count: 90`, `PASS` |
+| 4 | 1:45.7 | 0:25.3 | 04 · Stopping an attack | The attack is typed in, then no findings, low risk, `PASS` |
 | 5 | 2:18.0 | 0:17.7 | 05 · One agent acting for another | A temporary pass and its scope, then `VALID SHA-256 chain` |
 | 6 | 2:44.8 | 0:22.5 | 06 · The numbers | 14/14, 16/16, no false alarms, 0.021 ms |
 
@@ -63,8 +63,8 @@ which leaves room to breathe.
 >
 > *(pause — let the viewer read the message)*
 >
-> Now watch what actually leaves. The instruction becomes a placeholder. The key is
-> removed. The other agent gets a clean message of **ninety** characters and says pass.
+> Now watch what comes back. No findings. Low risk. And a pass, from a clean message of
+> **eighty-six** characters.
 >
 > The attack and the secret both stop here.
 
@@ -92,7 +92,7 @@ which leaves room to breathe.
 
 ## The numbers you read must be the numbers on screen
 
-In this take: reply latency `7 ms`, sanitized payload `char_count: 90`, benchmark
+In this take: reply latency `7 ms`, sanitised payload `char_count: 86`, benchmark
 `p50 0.021 ms` (about 21 µs), `14/14`, `16/16` with `FPR 0%`, and `29` hashed records.
 If you record again on another machine, read whatever your run prints instead.
 
@@ -109,8 +109,8 @@ ffmpeg -i docs/DEMO_ALFRED_SAFEOSE27.mp4 -i my_narration.wav \
   docs/DEMO_ALFRED_SAFEOSE27_voiced.mp4
 ```
 
-Start each block when its caption appears: 0:02.4, 0:53.0, 1:33.6, 1:56.6, 2:31.2,
-2:52.4. The last caption is the GitHub line at 3:10.5.
+Start each block when its chapter label appears: 0:00.0, 0:48.6, 1:22.4, 1:45.7, 2:18.0,
+2:44.8. The end card (GitHub URL and licence) begins at 3:10.5.
 
 ## How it was made
 
@@ -118,3 +118,7 @@ Recorded live on 28 November 2026 at `127.0.0.1:4180` with a clean `ALFRED_HOME`
 personal session history or private paths appear in frame. The two peers were
 `python_policy_agent.py --port 4291` and `node_code_agent.mjs --port 4292`. Every
 envelope, pass and hash in the frames came from that live session.
+
+The frames from that session were composited in Remotion at 1280×800, 30 fps: slow
+push-ins on each screen, a chapter label with the key figure for that section, and a
+progress bar. Nothing on screen is a mock-up or a re-enactment.

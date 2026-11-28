@@ -201,6 +201,7 @@ Protocol conformance details (ECMA-430 + official `nlip-sdk`):
 | [docs/SAFEOSE27_PAPER_DRAFT.md](docs/SAFEOSE27_PAPER_DRAFT.md) | Editable Markdown draft of the same paper |
 | [docs/DEMO_ALFRED_SAFEOSE27.mp4](docs/DEMO_ALFRED_SAFEOSE27.mp4) | 3:19 pitch-and-demo video recorded live from the workbench |
 | [docs/DEMO_TRANSCRIPT.md](docs/DEMO_TRANSCRIPT.md) | Read-aloud script timed to the video, plus the command for swapping in your own voice |
+| [docs/video/](docs/video/README.md) | Remotion source for the demo video: scene timing, stills, placeholder narration, `npm run render` |
 
 ## License
 
