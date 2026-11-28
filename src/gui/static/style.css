@@ -3055,6 +3055,21 @@ html.has-js .app-shell.sidebar-hidden .sidebar {
   max-height: 260px;
 }
 
+.nlip-start-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 6px 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--color-ink-2);
+}
+
+.nlip-start-step b {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
 .nlip-cmd-bar {
   display: flex;
   align-items: center;

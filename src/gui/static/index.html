@@ -945,8 +945,14 @@
           </div>
         </div>
 
+        <div class="nlip-start-hint" id="nlipStartHint">
+          <span class="nlip-start-step"><b>1</b> Add an agent below, or click a shortcut.</span>
+          <span class="nlip-start-step"><b>2</b> Send it a message in <b>Compose</b>.</span>
+          <span class="nlip-start-step"><b>3</b> Check what was blocked in <b>Security</b>.</span>
+        </div>
+
         <form class="nlip-cmd-bar" id="nlipQuickCommandForm">
-          <input id="nlipQuickCommandInput" class="agent-input nlip-cmd-input" type="text" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Type: claude · ollama · http://... · pair phone" aria-label="Quick connect or pair agent command">
+          <input id="nlipQuickCommandInput" class="agent-input nlip-cmd-input" type="text" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Add an agent: claude · ollama · http://127.0.0.1:4281 · pair phone" aria-label="Add an agent by name, URL, or pair command">
           <button class="btn-subtle nlip-cmd-btn" id="btnNlipQuickCommand" type="submit">Go</button>
         </form>
 
