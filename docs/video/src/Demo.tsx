@@ -3,6 +3,8 @@ import {
   AbsoluteFill,
   Audio,
   Img,
+  OffthreadVideo,
+  Sequence,
   interpolate,
   staticFile,
   useCurrentFrame,
@@ -14,91 +16,158 @@ const INK = '#EAF1F2';
 const MUTED = '#8EA2A6';
 const ACCENT = '#7BE3C7';
 const PANEL = {x: 70, y: 22, w: 1140, h: 712};
-const TOTAL = 199;
 
 const CLAMP = {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'} as const;
 
-type Shot = {
-  src: string;
-  start: number;
-  end: number;
-  zoom?: [number, number];
-  px?: [number, number];
-  py?: [number, number];
-};
-
-type Scene = {
+/**
+ * Every chapter below is a screen recording of the live workbench at
+ * 127.0.0.1:4173 with a clean ALFRED_HOME: one take per section, cut to the
+ * window (`in`/`out`, seconds into the raw clip) where that section's action
+ * happens. Speech durations are the measured lengths of the narration files the
+ * film plays, so a chapter is always as long as its sentence plus breathing room.
+ */
+type Chapter = {
   n: string;
   title: string;
   metric: string;
-  start: number;
-  end: number;
+  clip: string;
+  in: number;
+  out: number;
+  speech: number;
 };
 
-/**
- * Scene boundaries are the measured narration onsets (see docs/DEMO_TRANSCRIPT.md).
- * Shots overlap by 0.6 s so each screen change reads as a dissolve, never a cut.
- */
-const SCENES: Scene[] = [
-  {n: '01', title: 'Why this exists', metric: 'any agent · one window', start: 0, end: 48.64},
-  {n: '02', title: 'Adding an agent', metric: 'python · node.js · verified on connect', start: 48.64, end: 82.4},
-  {n: '03', title: 'A real message', metric: 'verdict PASS · 7 ms round trip', start: 82.4, end: 105.74},
-  {n: '04', title: 'Stopping an attack', metric: 'instruction neutralised · key redacted', start: 105.74, end: 138.02},
-  {n: '05', title: 'One agent acting for another', metric: 'read-only · one hop · 1 h · valid hash chain', start: 138.02, end: 164.84},
-  {n: '06', title: 'The numbers', metric: '14/14 · 16/16 · FPR 0% · p50 0.021 ms', start: 164.84, end: 199},
+const LEAD = 0.8; // action starts just after the chapter opens
+const TAIL = 2.6; // hold after the last word
+const TITLE = 7.2; // title card covers the opening of chapter one
+const END_CARD = 8; // full-frame end card after the last chapter
+
+const CHAPTERS: Chapter[] = [
+  {
+    n: '01',
+    title: 'Why this exists',
+    metric: 'any agent · one window',
+    clip: 'ch1.mp4',
+    in: 2.7,
+    out: 33.2,
+    speech: 42.82,
+  },
+  {
+    n: '02',
+    title: 'Adding an agent',
+    metric: 'python + node.js · verified on connect',
+    clip: 'ch2.mp4',
+    in: 11.0,
+    out: 36.0,
+    speech: 24.07,
+  },
+  {
+    n: '03',
+    title: 'A real message',
+    metric: 'verdict PASS · 17 ms round trip',
+    clip: 'ch3.mp4',
+    in: 8.4,
+    out: 24.0,
+    speech: 16.7,
+  },
+  {
+    n: '04',
+    title: 'Stopping an attack',
+    metric: 'directive + key redacted · 90 chars',
+    clip: 'ch4.mp4',
+    in: 4.6,
+    out: 28.2,
+    speech: 30.46,
+  },
+  {
+    n: '05',
+    title: 'One agent acting for another',
+    metric: 'read-only · 1 hop · valid 4-record chain',
+    clip: 'ch5.mp4',
+    in: 2.0,
+    out: 17.6,
+    speech: 19.15,
+  },
+  {
+    n: '06',
+    title: 'The numbers',
+    metric: '14/14 · 16/16 · FPR 0% · p50 0.047 ms',
+    clip: 'ch6.mp4',
+    in: 8.6,
+    out: 26.0,
+    speech: 22.8,
+  },
 ];
 
-// Zoom stays under 1.03: the app's own left rail starts at x=26, so a harder
-// push-in would crop the sidebar labels the narration is pointing at.
-const SHOTS: Shot[] = [
-  {src: 'home.png', start: 0, end: 30.6, zoom: [1.0, 1.015], py: [0, -3]},
-  {src: 'agents.png', start: 30.0, end: 49.24, zoom: [1.0, 1.015], py: [-1, -4]},
-  {src: 'agents2.png', start: 48.64, end: 66.0, zoom: [1.0, 1.02], px: [0, -3]},
-  {src: 'agents3.png', start: 65.4, end: 82.4, zoom: [1.005, 1.02], px: [-3, 0]},
-  {src: 'compose.png', start: 82.4, end: 96.6, zoom: [1.005, 1.02], py: [-3, 1]},
-  {src: 'reply.png', start: 96.0, end: 105.74, zoom: [1.01, 1.03], px: [-6, 0]},
-  {src: 'attack.png', start: 105.74, end: 122.0, zoom: [1.005, 1.02], px: [0, -4]},
-  {src: 'sanitized.png', start: 121.4, end: 138.02, zoom: [1.01, 1.03], px: [-4, 0]},
-  {src: 'delegation.png', start: 138.02, end: 151.6, zoom: [1.005, 1.02], py: [-3, 2]},
-  {src: 'chain.png', start: 151.0, end: 164.84, zoom: [1.01, 1.03], px: [0, -3]},
-  {src: 'numbers.png', start: 164.84, end: 184.0, zoom: [1.0, 1.015], py: [-2, 3]},
-  {src: 'numbers2.png', start: 183.4, end: 190.5, zoom: [1.01, 1.03]},
+const AUDIO = [
+  'audio/s1_problem.m4a',
+  'audio/s2_connect.m4a',
+  'audio/s3_roundtrip.m4a',
+  'audio/s4_attack.m4a',
+  'audio/s5_delegation.m4a',
+  'audio/s6_results.m4a',
 ];
 
-const ShotLayer: React.FC<{shot: Shot; t: number}> = ({shot, t}) => {
-  const span = shot.end - shot.start;
-  const p = Math.min(1, Math.max(0, (t - shot.start) / span));
-  const zoom = interpolate(p, [0, 1], shot.zoom ?? [1.02, 1.07]);
-  const x = interpolate(p, [0, 1], shot.px ?? [0, 0]);
-  const y = interpolate(p, [0, 1], shot.py ?? [0, 0]);
-  const fadeIn = shot.start <= 0 ? 1 : interpolate(t, [shot.start, shot.start + 0.6], [0, 1], CLAMP);
-  const fadeOut = interpolate(t, [shot.end - 0.6, shot.end], [1, 0], CLAMP);
-  const opacity = Math.min(fadeIn, fadeOut);
+const durationOf = (c: Chapter) => LEAD + c.speech + TAIL;
 
-  if (opacity <= 0.001) return null;
+const STARTS = CHAPTERS.reduce<number[]>((acc, c, i) => {
+  acc.push(i === 0 ? 0 : acc[i - 1] + durationOf(CHAPTERS[i - 1]));
+  return acc;
+}, []);
+
+export const TOTAL = STARTS[STARTS.length - 1] + durationOf(CHAPTERS[CHAPTERS.length - 1]) + END_CARD;
+
+const ChapterLayer: React.FC<{c: Chapter; index: number}> = ({c, index}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const local = frame / fps;
+  const chapterDur = durationOf(c);
+  const videoStart = index === 0 ? TITLE : LEAD;
+  const available = chapterDur - videoStart;
+  const clipLen = c.out - c.in;
+
+  // Never fast-forward real interaction: slow it down a little if the sentence
+  // is longer than the footage, then hold the last frame for the rest.
+  const rate = Math.min(1, Math.max(0.85, clipLen / available));
+  const shown = clipLen / rate;
+  const fade = interpolate(local, [0, 0.45], [0, 1], CLAMP);
+  const push = interpolate(local / chapterDur, [0, 1], [0, 0.035]);
+  const x = Math.sin((local / chapterDur) * Math.PI) * (index % 2 === 0 ? -4 : 4);
+
+  if (local < videoStart) return null;
 
   return (
-    <AbsoluteFill style={{opacity}}>
-      <Img
-        src={staticFile(`stills/${shot.src}`)}
+    <AbsoluteFill style={{opacity: fade}}>
+      <AbsoluteFill
         style={{
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          transform: `scale(${zoom}) translate(${x}px, ${y}px)`,
+          transform: `scale(${1 + push}) translate(${x}px, 0px)`,
         }}
-      />
+      >
+        <Img
+          src={staticFile(`clips/${c.clip.replace('.mp4', '.last.png')}`)}
+          style={{width: '100%', height: '100%', objectFit: 'cover'}}
+        />
+        {local < videoStart + shown && (
+          <OffthreadVideo
+            src={staticFile(`clips/${c.clip}`)}
+            startFrom={Math.round(c.in * fps)}
+            endAt={Math.round(c.out * fps)}
+            playbackRate={rate}
+            muted
+            style={{position: 'absolute', inset: 0, width: '100%', height: '100%'}}
+          />
+        )}
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 };
 
 const TitleCard: React.FC<{t: number}> = ({t}) => {
-  if (t > 7.3) return null;
+  if (t > TITLE) return null;
   const rise = interpolate(t, [0.15, 1.0], [16, 0], CLAMP);
   const opacity = interpolate(t, [0.15, 1.0], [0, 1], CLAMP);
   const subRise = interpolate(t, [0.55, 1.4], [12, 0], CLAMP);
   const subOpacity = interpolate(t, [0.55, 1.4], [0, 1], CLAMP);
-  const out = interpolate(t, [6.35, 7.2], [1, 0], CLAMP);
+  const out = interpolate(t, [TITLE - 0.85, TITLE - 0.05], [1, 0], CLAMP);
 
   return (
     <AbsoluteFill
@@ -139,7 +208,7 @@ const TitleCard: React.FC<{t: number}> = ({t}) => {
           One client for every AI agent
         </div>
         <div style={{fontSize: 15, color: MUTED, marginTop: 14, letterSpacing: 2.4}}>
-          EVERY MESSAGE CHECKED · RECORDED LIVE
+          RECORDED LIVE · NOTHING ON SCREEN IS A MOCK-UP
         </div>
       </div>
     </AbsoluteFill>
@@ -147,9 +216,10 @@ const TitleCard: React.FC<{t: number}> = ({t}) => {
 };
 
 const EndCard: React.FC<{t: number}> = ({t}) => {
-  if (t < 190.2) return null;
-  const opacity = interpolate(t, [190.2, 191.1], [0, 1], CLAMP);
-  const rise = interpolate(t, [190.2, 191.4], [14, 0], CLAMP);
+  const from = TOTAL - END_CARD;
+  if (t < from) return null;
+  const opacity = interpolate(t, [from, from + 0.9], [0, 1], CLAMP);
+  const rise = interpolate(t, [from, from + 1.2], [14, 0], CLAMP);
 
   return (
     <AbsoluteFill
@@ -176,8 +246,8 @@ const EndCard: React.FC<{t: number}> = ({t}) => {
   );
 };
 
-const Footer: React.FC<{t: number; scene: Scene}> = ({t, scene}) => {
-  const since = t - scene.start;
+const Footer: React.FC<{t: number; c: Chapter; start: number}> = ({t, c, start}) => {
+  const since = t - start;
   const appear = interpolate(since, [0, 0.5], [0, 1], CLAMP);
   const slide = interpolate(since, [0, 0.5], [10, 0], CLAMP);
   const progress = Math.min(1, Math.max(0, t / TOTAL));
@@ -209,10 +279,10 @@ const Footer: React.FC<{t: number; scene: Scene}> = ({t, scene}) => {
           }}
         >
           <span style={{fontSize: 12, fontWeight: 700, color: ACCENT, letterSpacing: 1.6}}>
-            {scene.n}
+            {c.n}
           </span>
           <span style={{fontSize: 16, color: INK, fontWeight: 500, letterSpacing: 0.2}}>
-            {scene.title}
+            {c.title}
           </span>
         </div>
         <div style={{flex: 1}} />
@@ -225,7 +295,7 @@ const Footer: React.FC<{t: number; scene: Scene}> = ({t, scene}) => {
             transform: `translateX(${-slide}px)`,
           }}
         >
-          {scene.metric}
+          {c.metric}
         </div>
       </div>
       <div
@@ -249,12 +319,12 @@ const Footer: React.FC<{t: number; scene: Scene}> = ({t, scene}) => {
           }}
         />
       </div>
-      {SCENES.slice(1).map((s) => (
+      {STARTS.slice(1).map((s, i) => (
         <div
-          key={s.n}
+          key={i}
           style={{
             position: 'absolute',
-            left: PANEL.x + (s.start / TOTAL) * PANEL.w,
+            left: PANEL.x + (s / TOTAL) * PANEL.w,
             top: 783,
             width: 1,
             height: 8,
@@ -270,7 +340,11 @@ export const Demo: React.FC = () => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const t = frame / fps;
-  const scene = SCENES.find((s) => t >= s.start && t < s.end) ?? SCENES[SCENES.length - 1];
+  const index = Math.max(
+    0,
+    STARTS.findIndex((s, i) => t >= s && (i === STARTS.length - 1 || t < STARTS[i + 1])),
+  );
+  const chapter = CHAPTERS[index];
 
   return (
     <AbsoluteFill style={{backgroundColor: BG, fontFamily: "'Segoe UI', system-ui, sans-serif"}}>
@@ -278,7 +352,8 @@ export const Demo: React.FC = () => {
         style={{
           position: 'absolute',
           inset: 0,
-          background: 'radial-gradient(90% 70% at 50% 0%, rgba(123,227,199,0.07) 0%, rgba(5,7,10,0) 60%)',
+          background:
+            'radial-gradient(90% 70% at 50% 0%, rgba(123,227,199,0.07) 0%, rgba(5,7,10,0) 60%)',
         }}
       />
 
@@ -296,23 +371,38 @@ export const Demo: React.FC = () => {
           background: '#0B0E10',
         }}
       >
-        {SHOTS.map((shot) => (
-          <ShotLayer key={shot.src} shot={shot} t={t} />
+        {CHAPTERS.map((c, i) => (
+          <Sequence
+            key={c.n}
+            from={Math.round(STARTS[i] * fps)}
+            durationInFrames={Math.round(durationOf(c) * fps)}
+          >
+            <ChapterLayer c={c} index={i} />
+          </Sequence>
         ))}
         <div
           style={{
             position: 'absolute',
             inset: 0,
-            background: 'linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0) 14%, rgba(0,0,0,0) 86%, rgba(0,0,0,0.22) 100%)',
+            background:
+              'linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0) 14%, rgba(0,0,0,0) 86%, rgba(0,0,0,0.22) 100%)',
           }}
         />
       </div>
 
-      <Footer t={t} scene={scene} />
+      <Footer t={t} c={chapter} start={STARTS[index]} />
       <TitleCard t={t} />
       <EndCard t={t} />
 
-      <Audio src={staticFile('narration.m4a')} />
+      {CHAPTERS.map((c, i) => (
+        <Sequence
+          key={AUDIO[i]}
+          from={Math.round((STARTS[i] + LEAD) * fps)}
+          durationInFrames={Math.round(c.speech * fps)}
+        >
+          <Audio src={staticFile(AUDIO[i])} />
+        </Sequence>
+      ))}
     </AbsoluteFill>
   );
 };

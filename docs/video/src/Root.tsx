@@ -1,13 +1,15 @@
 import React from 'react';
 import {Composition} from 'remotion';
-import {Demo} from './Demo';
+import {Demo, TOTAL} from './Demo';
+
+const FPS = 30;
 
 export const RemotionRoot: React.FC = () => (
   <Composition
     id="Demo"
     component={Demo}
-    durationInFrames={199 * 30}
-    fps={30}
+    durationInFrames={Math.round(TOTAL * FPS)}
+    fps={FPS}
     width={1280}
     height={800}
   />

@@ -36,15 +36,13 @@ start.cmd
 
 Double-click it, or run it from a terminal. On the first run it builds the binary (a few minutes, once); after that it starts ALFRED, starts two small demo agents (one Python, one Node.js), connects both, and opens <http://127.0.0.1:4173>.
 
-Doing it by hand is three commands:
+Doing it by hand on Windows, macOS, or Linux:
 
-```bat
-cargo build --release
-copy C:\Users\%USERNAME%\.alfred-build\target\release\alfred.exe .\alfred.exe
-.\alfred.exe gui --open
+```sh
+cargo run --release -- gui
 ```
 
-(The copy path comes from `.cargo/config.toml`; use `target\release\alfred.exe` if you build without it. `alfred.exe gui` also works without `--open` and then prints the URL.)
+*(On Windows with `.cargo/config.toml`, `cargo build --release` places the binary at `C:\Users\%USERNAME%\.alfred-build\target\release\alfred.exe`; `start.cmd` copies it automatically. On Linux/macOS, `bash ./scripts/run_hackathon_demo.sh` launches the same two-peer demo.)*
 
 ---
 

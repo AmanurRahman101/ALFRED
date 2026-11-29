@@ -677,6 +677,31 @@ class AlfredApp {
       this.runUniversalAgentCommand(raw, { inline: false });
     });
 
+    const agentPopover = document.getElementById('workspaceAgentPopover');
+    const agentPillBtn = document.getElementById('pillHarness');
+    document.getElementById('btnPopoverManageAgents')?.addEventListener('click', () => {
+      if (agentPopover) {
+        if (typeof agentPopover.hidePopover === 'function') agentPopover.hidePopover();
+        else agentPopover.classList.remove(':popover-open');
+      }
+      this.switchDrawerTab('nlip');
+      this.setDrawerOpen(true);
+    });
+    if (agentPopover && agentPillBtn && !Object.hasOwn(HTMLElement.prototype, 'popover')) {
+      agentPillBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        agentPopover.classList.toggle(':popover-open');
+      });
+      document.addEventListener('click', (e) => {
+        if (!agentPopover.contains(e.target) && e.target !== agentPillBtn) {
+          agentPopover.classList.remove(':popover-open');
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') agentPopover.classList.remove(':popover-open');
+      });
+    }
+
     // Prompt suggestions
     document.querySelectorAll('.prompt-chip').forEach(chip => {
       chip.addEventListener('click', () => {
@@ -6277,24 +6302,26 @@ class AlfredApp {
     const cpu = tel.cpu_usage_pct ?? tel.cpu_usage ?? tel.cpu_percent;
     if (statCpu) {
       statCpu.textContent = cpu === undefined || cpu === null
-        ? 'CPU —'
-        : `CPU ${Math.round(Number(cpu))}%`;
+        ? '—'
+        : `${Math.round(Number(cpu))}%`;
     }
 
     if (statRam) {
       if (tel.memory_used_mb === undefined || tel.memory_used_mb === null) {
-        statRam.textContent = 'RAM —';
+        statRam.textContent = '—';
       } else {
         const mb = Math.round(Number(tel.memory_used_mb));
-        statRam.textContent = mb >= 1024 ? `RAM ${(mb / 1024).toFixed(1)} GB` : `RAM ${mb} MB`;
+        statRam.textContent = mb >= 1024 ? `${(mb / 1024).toFixed(1)}G` : `${mb}M`;
       }
     }
 
-    const agents = tel.active_jobs_count ?? tel.active_jobs;
+    const agents = Number(tel.active_jobs_count ?? tel.active_jobs ?? 0);
     if (statAgents) {
-      statAgents.textContent = agents === undefined || agents === null
-        ? '— agents'
-        : `${agents} agent${Number(agents) === 1 ? '' : 's'}`;
+      statAgents.textContent = `${agents} agent${agents === 1 ? '' : 's'}`;
+    }
+    const stopAllBtn = document.getElementById('btnStatusStopAll');
+    if (stopAllBtn) {
+      stopAllBtn.hidden = agents <= 0;
     }
   }
 
@@ -7663,6 +7690,7 @@ class AlfredApp {
     el.textContent = `${compact} / 200k`;
 
     if (meter) {
+      meter.classList.toggle('is-empty', approx === 0);
       meter.classList.toggle('is-warm', pct >= 60 && pct < 85);
       meter.classList.toggle('is-hot', pct >= 85);
       meter.title = `Approximate conversation context: ${approx.toLocaleString()} of 200,000 tokens (${pct}%)`;
@@ -8499,18 +8527,39 @@ class AlfredApp {
     if (nextId) {
       this.state.nlipSelectedAgentId = nextId;
     }
+    const pop = document.getElementById('workspaceAgentPopover');
+    if (pop) {
+      if (typeof pop.hidePopover === 'function') {
+        try { pop.hidePopover(); } catch (_) {}
+      } else {
+        pop.classList.remove(':popover-open');
+      }
+    }
     this.renderWorkspaceAgentBar();
     this.renderNlipAgents();
     this.renderNlipConsent();
 
+    const ag = nextId ? (this.state.nlipAgents || []).find(a => a.id === nextId) : null;
+    const pillName = document.getElementById('pillHarnessName');
+    const pillLogo = document.getElementById('pillHarnessLogo');
+    const pillBtn = document.getElementById('pillHarness');
+    if (pillName) {
+      pillName.textContent = ag ? this.shortAgentLabel(ag) : (this.state.activeHarness === 'alfred' ? 'Alfred' : this.state.activeHarness);
+    }
+    if (pillLogo) {
+      const logoKey = ag ? (ag.harness_bridge || 'nlip') : (this.state.activeHarness || 'alfred');
+      pillLogo.innerHTML = this.brandLogoSvg(logoKey, 'harness-logo', 'icon-nlip');
+    }
+    if (pillBtn) {
+      pillBtn.classList.toggle('is-remote-target', Boolean(ag));
+    }
+
     const chatInput = document.getElementById('chatInput');
     if (chatInput) {
-      if (!nextId) {
-        chatInput.placeholder = 'Message ALFRED, @agent, or type /connect <url|claude|ollama> · /pair';
+      if (!ag) {
+        chatInput.placeholder = 'Message ALFRED, @agent, or /connect…';
       } else {
-        const ag = (this.state.nlipAgents || []).find(a => a.id === nextId);
-        const label = ag ? ag.name : nextId;
-        chatInput.placeholder = `Message ${label} via ECMA-430 (click ALFRED to return)…`;
+        chatInput.placeholder = `Message ${ag.name}…`;
       }
     }
   }
@@ -9168,9 +9217,11 @@ class AlfredApp {
     const selectEl = document.getElementById('nlipTargetAgentSelect');
     const agents = this.state.nlipAgents || [];
 
+    const activeAgents = agents.filter(a => a.status === 'online' || a.status === 'awaiting-peer');
+    const inactiveAgents = agents.filter(a => a.status !== 'online' && a.status !== 'awaiting-peer');
+
     if (countEl) {
-      const online = agents.filter(a => a.status === 'online').length;
-      countEl.textContent = `${online}/${agents.length} online`;
+      countEl.textContent = `${activeAgents.length} online`;
     }
 
     if (selectEl) {
@@ -9185,138 +9236,168 @@ class AlfredApp {
     }
 
     if (!listEl) return;
-    listEl.innerHTML = '';
+    listEl.textContent = '';
     if (agents.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'empty-diff-msg';
-      empty.textContent = 'No agents connected yet. Type /connect or use the bar above.';
+      empty.textContent = 'No agents connected. Type claude, ollama, or a URL above.';
       listEl.appendChild(empty);
       return;
     }
 
-    agents.forEach(agent => {
-      const card = document.createElement('div');
+    const buildRow = (agent) => {
+      const row = document.createElement('div');
       const isSelected = agent.id === this.state.nlipSelectedAgentId;
-      card.className = `nlip-agent-card${isSelected ? ' is-selected' : ''}`;
-      card.dataset.nlipAgentId = agent.id;
+      const isChatTarget = agent.id === this.state.workspaceTargetAgentId;
+      row.className = `nlip-agent-card${isSelected ? ' is-selected' : ''}${isChatTarget ? ' is-chat-target' : ''}`;
+      row.dataset.nlipAgentId = agent.id;
+      row.title = `${agent.name} · ${agent.endpoint} · ${agent.status} (click to chat)`;
 
-      const top = document.createElement('div');
-      top.className = 'nlip-agent-top';
+      const left = document.createElement('div');
+      left.className = 'nlip-agent-title-group';
 
-      const titleGroup = document.createElement('div');
-      titleGroup.className = 'nlip-agent-title-group';
+      const dot = document.createElement('span');
+      dot.className = `status-indicator-dot ${agent.status === 'online' ? 'dot-online' : (agent.status === 'awaiting-peer' ? 'dot-blocked' : 'dot-idle')}`;
+      left.appendChild(dot);
+
       const brandKey = (agent.harness_bridge && agent.harness_bridge !== 'remote-http')
         ? agent.harness_bridge
         : (agent.name || agent.id || 'remote-http');
-      titleGroup.innerHTML = this.brandLogoSvg(brandKey, 'brand-logo-sm', 'icon-nlip');
+      const logoWrap = document.createElement('span');
+      logoWrap.className = 'nlip-agent-logo';
+      logoWrap.innerHTML = this.brandLogoSvg(brandKey, 'brand-logo-sm', 'icon-nlip');
+      left.appendChild(logoWrap);
 
       const name = document.createElement('span');
       name.className = 'nlip-agent-name';
       name.textContent = agent.name;
-      titleGroup.appendChild(name);
+      left.appendChild(name);
 
-      const badges = document.createElement('div');
-      badges.className = 'nlip-agent-badges';
+      const right = document.createElement('div');
+      right.className = 'nlip-agent-badges';
 
-      if (agent.status !== 'revoked') {
-        const chatBtn = document.createElement('button');
-        chatBtn.type = 'button';
-        chatBtn.className = 'btn-text-subtle';
-        chatBtn.textContent = this.state.workspaceTargetAgentId === agent.id ? 'Active' : 'Chat';
-        chatBtn.title = 'Chat with this agent directly in the main workspace';
-        chatBtn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          this.setWorkspaceTargetAgent(agent.id);
-          document.getElementById('chatInput')?.focus({ preventScroll: true });
-        });
-        badges.appendChild(chatBtn);
+      const bridge = document.createElement('span');
+      bridge.className = 'nlip-agent-bridge';
+      bridge.textContent = agent.harness_bridge || 'http';
+      right.appendChild(bridge);
+
+      if (agent.identity_verified) {
+        const ver = document.createElement('span');
+        ver.className = 'nlip-agent-verify';
+        ver.textContent = '✓';
+        ver.title = agent.trust_tier || 'verified';
+        right.appendChild(ver);
       }
-
-      const trust = document.createElement('span');
-      trust.className = `nlip-trust-badge${agent.identity_verified ? '' : ' is-unverified'}`;
-      trust.textContent = agent.identity_verified ? 'verified ✓' : agent.trust_tier;
-      trust.title = agent.trust_tier;
-      badges.appendChild(trust);
 
       if (!agent.builtin) {
         if (String(agent.endpoint || '').startsWith('http://') || String(agent.endpoint || '').startsWith('https://')) {
           const shareBtn = document.createElement('button');
           shareBtn.type = 'button';
-          shareBtn.className = 'btn-text-subtle';
-          shareBtn.textContent = 'Share';
-          shareBtn.title = 'Copy shareable nlip://connect URI (excludes API key)';
+          shareBtn.className = 'nlip-row-action';
+          shareBtn.textContent = '↗';
+          shareBtn.title = 'Copy shareable nlip://connect URI';
+          shareBtn.setAttribute('aria-label', `Share ${agent.name}`);
           shareBtn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
             const uri = this.buildNlipConnectUri(agent);
             try {
               await navigator.clipboard.writeText(uri);
-              this.toast('Copied nlip://connect URI.', 'success', 2200);
+              this.toast('Copied nlip://connect URI.', 'success', 2000);
             } catch {
-              this.toast(uri, 'info', 4000);
+              this.toast(uri, 'info', 3600);
             }
           });
-          badges.appendChild(shareBtn);
+          right.appendChild(shareBtn);
         }
 
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
-        delBtn.className = 'btn-text-subtle';
-        delBtn.textContent = 'Remove';
+        delBtn.className = 'nlip-row-action nlip-row-remove';
+        delBtn.textContent = '×';
+        delBtn.title = `Remove ${agent.name}`;
+        delBtn.setAttribute('aria-label', `Remove ${agent.name}`);
         delBtn.addEventListener('click', async (ev) => {
           ev.stopPropagation();
           try {
             await this.api(`/api/nlip/agents/${encodeURIComponent(agent.id)}`, { method: 'DELETE' });
-            this.toast(`Removed ${agent.name}`, 'info', 2200);
+            this.toast(`Removed ${agent.name}`, 'info', 2000);
             await this.loadNlipHub();
           } catch (err) {
             this.toast(`Remove failed: ${err.message}`, 'error');
           }
         });
-        badges.appendChild(delBtn);
+        right.appendChild(delBtn);
       }
 
-      top.appendChild(titleGroup);
-      top.appendChild(badges);
+      row.appendChild(left);
+      row.appendChild(right);
+
+      row.addEventListener('click', () => {
+        this.state.nlipSelectedAgentId = agent.id;
+        if (selectEl) selectEl.value = agent.id;
+        if (agent.status === 'online' || agent.status === 'awaiting-peer') {
+          this.setWorkspaceTargetAgent(agent.id);
+          document.getElementById('chatInput')?.focus({ preventScroll: true });
+        } else {
+          this.renderNlipAgents();
+          this.renderNlipConsent();
+        }
+      });
+
+      return row;
+    };
+
+    activeAgents.forEach(a => listEl.appendChild(buildRow(a)));
+
+    // Compact on-demand inspector for the selected agent only (no per-card text walls)
+    const selectedAgent = agents.find(a => a.id === this.state.nlipSelectedAgentId);
+    if (selectedAgent) {
+      const det = document.createElement('details');
+      det.className = 'nlip-disclosure nlip-selected-details';
+      const sum = document.createElement('summary');
+      sum.className = 'nlip-disclosure-summary';
+      sum.textContent = `Details · ${this.shortAgentLabel(selectedAgent)} (${(selectedAgent.capabilities || []).length} caps)`;
+      det.appendChild(sum);
+
+      const body = document.createElement('div');
+      body.className = 'nlip-disclosure-body nlip-selected-body';
 
       const ep = document.createElement('div');
       ep.className = 'nlip-agent-endpoint';
-      ep.title = agent.endpoint;
-      const epShort = String(agent.endpoint || '').startsWith('alfred://')
-        ? `${agent.status} · ${agent.harness_bridge}`
-        : `${agent.status} · ${agent.endpoint}`;
-      ep.textContent = epShort;
+      ep.textContent = `${selectedAgent.endpoint} · ${selectedAgent.trust_tier}`;
+      body.appendChild(ep);
 
-      const capCount = (agent.capabilities || []).length;
-      const capDetails = document.createElement('details');
-      capDetails.className = 'nlip-cap-details';
-      capDetails.addEventListener('click', (ev) => ev.stopPropagation());
-      const capSummary = document.createElement('summary');
-      capSummary.textContent = `${capCount} capabilities · ${(agent.supported_formats || []).join(', ')}`;
-      capDetails.appendChild(capSummary);
+      const fmts = document.createElement('div');
+      fmts.className = 'nlip-agent-endpoint';
+      fmts.textContent = `Formats: ${(selectedAgent.supported_formats || []).join(', ')}`;
+      body.appendChild(fmts);
 
       const caps = document.createElement('div');
       caps.className = 'nlip-cap-row';
-      (agent.capabilities || []).forEach(c => {
+      (selectedAgent.capabilities || []).forEach(c => {
         const chip = document.createElement('span');
         chip.className = 'nlip-cap-chip';
         chip.textContent = c;
         caps.appendChild(chip);
       });
-      capDetails.appendChild(caps);
+      body.appendChild(caps);
+      det.appendChild(body);
+      listEl.appendChild(det);
+    }
 
-      card.appendChild(top);
-      card.appendChild(ep);
-      card.appendChild(capDetails);
-
-      card.addEventListener('click', () => {
-        this.state.nlipSelectedAgentId = agent.id;
-        if (selectEl) selectEl.value = agent.id;
-        this.renderNlipAgents();
-        this.renderNlipConsent();
-      });
-
-      listEl.appendChild(card);
-    });
+    if (inactiveAgents.length > 0) {
+      const offDet = document.createElement('details');
+      offDet.className = 'nlip-disclosure';
+      const offSum = document.createElement('summary');
+      offSum.className = 'nlip-disclosure-summary';
+      offSum.textContent = `Offline / revoked (${inactiveAgents.length})`;
+      offDet.appendChild(offSum);
+      const offBody = document.createElement('div');
+      offBody.className = 'nlip-disclosure-body nlip-agents-list';
+      inactiveAgents.forEach(a => offBody.appendChild(buildRow(a)));
+      offDet.appendChild(offBody);
+      listEl.appendChild(offDet);
+    }
   }
 
   renderNlipTokens() {

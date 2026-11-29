@@ -103,11 +103,11 @@ try {
     Write-Host "  Delegation ID    : $($del.delegation.delegation_id) | Token JTI: $($del.delegation.token_jti)"
     Write-Host ""
     Write-Host "Reviewer walkthrough inside ALFRED Web GUI:" -ForegroundColor Yellow
-    Write-Host "  1. Click 'NLIP client' in the left sidebar to open the 4-tab workbench."
-    Write-Host "  2. Agents tab  : Inspect connected Rust, Python, and Node.js peers and capability manifests."
-    Write-Host "  3. Compose tab : Pick a preset or attach a binary file and inspect the JSON envelope trace."
-    Write-Host "  4. Security tab: Toggle per-agent modality consent, revoke an HMAC token, and click 'Verify chain'."
-    Write-Host "  5. Evaluate tab: Click 'Run benchmark' for live conformance, attack mitigation, and latency telemetry."
+    Write-Host "  1. Shared Workspace: Click the target agent pill in the composer (or type /connect claude, /pair Friend's Phone, @agent <msg>, /benchmark)."
+    Write-Host "  2. Agents panel    : Click 'Agents' in the top bar to inspect connected Rust, Python, and Node.js peers or add any URL/URI in one line."
+    Write-Host "  3. Compose subtab  : Pick a preset or attach a binary file and inspect the verified reply."
+    Write-Host "  4. Security subtab : Toggle per-agent modality consent, revoke an HMAC token, and click 'Verify' on the SHA-256 audit chain."
+    Write-Host "  5. Evaluate subtab : Click 'Run' for live conformance, attack mitigation, latency telemetry, and envelope inspection."
     Write-Host ""
 
     if (-not $KeepPeers -and $spawned.Count -gt 0) {

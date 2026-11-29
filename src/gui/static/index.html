@@ -288,28 +288,23 @@
           </button>
         </div>
 
-        <button class="btn-new-chat btn-new-session-cta" id="btnNewChat" type="button" title="Start a new session (Ctrl+N)">
+        <button class="btn-new-chat btn-new-session-cta" id="btnNewChat" type="button" title="New chat (Ctrl+N)">
           <span class="btn-content">
             <svg class="icon-sm cta-plus-icon" aria-hidden="true"><use href="#icon-plus"></use></svg>
-            <span>New session</span>
+            <span>New chat</span>
           </span>
-          <kbd class="kbd-subtle">Ctrl+N</kbd>
         </button>
 
         <nav class="sidebar-quick-nav" aria-label="Quick navigation">
-          <button class="quick-nav-item" id="btnSidebarNavNlip" type="button" title="Connected universal agents, pairing, and security">
+          <button class="quick-nav-item" id="btnSidebarNavNlip" type="button" title="Connected agents, pairing, and security">
             <svg class="icon-xs quick-nav-icon" aria-hidden="true"><use href="#icon-nlip"></use></svg>
-            <span class="quick-nav-label">Connected agents</span>
+            <span class="quick-nav-label">Agents</span>
             <span class="quick-nav-badge" id="sidebarNlipBadge">0</span>
           </button>
-          <button class="quick-nav-item" id="btnSidebarNavFleet" type="button" title="Local interactive terminal panes">
+          <button class="quick-nav-item" id="btnSidebarNavFleet" type="button" title="Interactive terminal panes">
             <svg class="icon-xs quick-nav-icon" aria-hidden="true"><use href="#icon-fleet"></use></svg>
-            <span class="quick-nav-label">Terminal panes</span>
+            <span class="quick-nav-label">Panes</span>
             <span class="quick-nav-badge" id="sidebarFleetBadge" hidden>0</span>
-          </button>
-          <button class="quick-nav-item" id="btnSidebarNavScreen" type="button" title="Screen and browser capture">
-            <svg class="icon-xs quick-nav-icon" aria-hidden="true"><use href="#icon-screen"></use></svg>
-            <span class="quick-nav-label">Screen</span>
           </button>
         </nav>
       </div>
@@ -393,19 +388,16 @@
           </div>
         </div>
 
-        <div class="status-strip" id="telemetryBar">
+        <div class="status-strip status-strip-compact" id="telemetryBar">
           <div class="status-line">
             <span class="status-indicator-dot dot-idle" id="statusKernelDot"></span>
             <span class="status-text" id="statusKernelText" role="status" aria-live="polite">Connecting…</span>
-            <button class="btn-status-stop" id="btnStatusStopAll" title="Stop all supervised agents (keeps their logs)" aria-label="Stop all supervised agents">
+            <span class="telemetry-stat" id="statCpu">0%</span>
+            <span class="telemetry-stat" id="statRam">0 GB</span>
+            <span class="telemetry-stat sr-only" id="statAgents">0 agents</span>
+            <button class="btn-status-stop" id="btnStatusStopAll" title="Stop all supervised agents" aria-label="Stop all supervised agents" hidden>
               <svg class="icon-xs" aria-hidden="true"><use href="#icon-stop"></use></svg>
-              <span>Stop all</span>
             </button>
-          </div>
-          <div class="status-line status-line-sub">
-            <span class="telemetry-stat" id="statAgents">0 agents</span>
-            <span class="telemetry-stat" id="statCpu">CPU 0%</span>
-            <span class="telemetry-stat" id="statRam">Mem 0 GB</span>
           </div>
         </div>
       </div>
@@ -460,22 +452,18 @@
           </div>
         </div>
         <div class="topbar-right">
-          <button class="search-trigger" id="searchTriggerBtn" title="Search, commands, and apps (Ctrl+K)" aria-label="Search, commands, and apps">
+          <button class="search-trigger search-trigger-compact" id="searchTriggerBtn" title="Search or run command (Ctrl+K)" aria-label="Search or run command">
             <svg class="icon-sm" aria-hidden="true"><use href="#icon-search"></use></svg>
-            <span class="search-placeholder">Search or command</span>
             <kbd class="kbd-shortcut">Ctrl K</kbd>
           </button>
-          <button class="topbar-action" id="btnQuickAgent" title="Connected agents & security workbench" aria-label="Open connected agents">
+          <button class="topbar-action" id="btnQuickAgent" title="Connected agents & security" aria-label="Open connected agents">
             <svg class="icon-sm" aria-hidden="true"><use href="#icon-nlip"></use></svg>
             <span class="topbar-action-label">Agents</span>
-          </button>
-          <button class="icon-btn" id="btnOpenAppDirect" title="Open project in harness app" aria-label="Open project in harness app">
-            <svg class="icon-sm" aria-hidden="true"><use href="#icon-rocket"></use></svg>
           </button>
           <button class="icon-btn" id="btnSettings" title="Settings (Ctrl+,)" aria-label="Open settings" aria-haspopup="dialog">
             <svg class="icon-sm" aria-hidden="true"><use href="#icon-settings"></use></svg>
           </button>
-          <button class="icon-btn" id="btnToggleDrawer" title="Toggle workbench dock (Ctrl+J)" aria-label="Toggle workbench dock" aria-controls="drawerPanel" aria-expanded="false">
+          <button class="icon-btn" id="btnToggleDrawer" title="Toggle panel (Ctrl+J)" aria-label="Toggle panel" aria-controls="drawerPanel" aria-expanded="false">
             <svg class="icon-sm drawer-toggle-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect class="drawer-icon-frame" x="3" y="4" width="18" height="16" rx="2"></rect>
               <line class="drawer-icon-divider" x1="15" y1="4" x2="15" y2="20"></line>
@@ -491,7 +479,6 @@
               <svg class="alfred-emblem-svg"><use href="#icon-bowtie"></use></svg>
             </div>
             <h2 class="empty-title" id="emptyTitle">At your service, Sir.</h2>
-            <p class="empty-desc">Universal agent workspace.</p>
           </div>
 
           <div class="prompt-suggestions" aria-label="Quick start actions">
@@ -501,11 +488,7 @@
             </button>
             <button class="prompt-chip" data-run-command="/pair Friend's Phone" type="button">
               <span class="suggestion-icon"><svg class="icon-xs" aria-hidden="true"><use href="#icon-plus"></use></svg></span>
-              <span class="suggestion-title">Pair phone / ChatGPT</span>
-            </button>
-            <button class="prompt-chip" data-prompt="List all project files and recent commits in this workspace" type="button">
-              <span class="suggestion-icon"><svg class="icon-xs" aria-hidden="true"><use href="#icon-terminal"></use></svg></span>
-              <span class="suggestion-title">Project overview</span>
+              <span class="suggestion-title">Pair phone</span>
             </button>
             <button class="prompt-chip" data-run-command="/benchmark" type="button">
               <span class="suggestion-icon"><svg class="icon-xs" aria-hidden="true"><use href="#icon-shield"></use></svg></span>
@@ -515,8 +498,7 @@
 
           <div class="hero-recent" id="heroRecent" hidden>
             <div class="hero-recent-head">
-              <h3 class="suggestions-kicker">Recent conversations</h3>
-              <span class="suggestions-hint">Resume</span>
+              <h3 class="suggestions-kicker">Recent</h3>
             </div>
             <div class="hero-recent-list" id="heroRecentList"></div>
           </div>
@@ -557,12 +539,10 @@
             <div class="composer-queue" id="composerQueue" hidden aria-live="polite"></div>
             <div class="composer-attachments" id="composerAttachments" hidden></div>
 
-            <div class="workspace-agent-bar" id="workspaceAgentBar" role="toolbar" aria-label="Connected workspace agents"></div>
-
             <textarea
               id="chatInput"
               class="composer-textarea"
-              placeholder="Message ALFRED, @agent, or type /connect <url|claude|ollama> · /pair"
+              placeholder="Message ALFRED, @agent, or /connect…"
               rows="1"
               aria-label="Message ALFRED or any connected agent. Type /connect or /pair."
               aria-autocomplete="list"
@@ -580,62 +560,63 @@
             <div class="composer-toolbar">
               <div class="toolbar-left">
                 <div class="composer-add-wrap">
-                  <button type="button" class="composer-add" id="btnComposerActions" title="Add context or open a tool" aria-label="Add context or open a tool" aria-haspopup="menu" aria-expanded="false">
+                  <button type="button" class="composer-add" id="btnComposerActions" title="Add context or tool" aria-label="Add context or tool" aria-haspopup="menu" aria-expanded="false">
                     <svg class="icon-sm" aria-hidden="true"><use href="#icon-plus"></use></svg>
                   </button>
                   <div class="composer-actions-menu" id="composerActionsMenu" role="menu" aria-label="Composer actions" hidden>
                     <div class="composer-menu-head">
                       <span>Add context</span>
-                      <span class="composer-menu-hint">local to this workspace</span>
                     </div>
                     <button type="button" role="menuitem" data-action="attach">
                       <svg class="icon-xs" aria-hidden="true"><use href="#icon-paperclip"></use></svg>
-                      <span class="composer-menu-copy"><strong>Attach file</strong><small>Include text in prompt</small></span>
+                      <span class="composer-menu-copy"><strong>Attach file</strong></span>
                       <span class="composer-menu-key">Ctrl+O</span>
                     </button>
                     <button type="button" role="menuitem" data-action="attach-diff">
                       <svg class="icon-xs" aria-hidden="true"><use href="#icon-diff"></use></svg>
-                      <span class="composer-menu-copy"><strong>Attach diff</strong><small>Staged and unstaged changes</small></span>
+                      <span class="composer-menu-copy"><strong>Attach diff</strong></span>
                     </button>
                     <button type="button" role="menuitem" data-action="palette">
                       <svg class="icon-xs" aria-hidden="true"><use href="#icon-search"></use></svg>
-                      <span class="composer-menu-copy"><strong>Command palette</strong><small>Commands and apps</small></span>
+                      <span class="composer-menu-copy"><strong>Commands</strong></span>
                       <span class="composer-menu-key">Ctrl+K</span>
                     </button>
                     <div class="composer-menu-sep" role="separator"></div>
-                    <div class="composer-menu-head">
-                      <span>Workbench</span>
-                    </div>
-                    <button type="button" role="menuitem" data-action="agents">
-                      <svg class="icon-xs" aria-hidden="true"><use href="#icon-fleet"></use></svg>
-                      <span class="composer-menu-copy"><strong>Agent fleet</strong><small>Panes and supervised jobs</small></span>
-                      <span class="composer-menu-key">Ctrl+J</span>
-                    </button>
                     <button type="button" role="menuitem" data-action="nlip">
                       <svg class="icon-xs" aria-hidden="true"><use href="#icon-nlip"></use></svg>
-                      <span class="composer-menu-copy"><strong>NLIP universal</strong><small>ECMA-430 federation</small></span>
-                      <span class="composer-menu-key">/nlip</span>
+                      <span class="composer-menu-copy"><strong>Connected agents</strong></span>
+                    </button>
+                    <button type="button" role="menuitem" data-action="agents">
+                      <svg class="icon-xs" aria-hidden="true"><use href="#icon-fleet"></use></svg>
+                      <span class="composer-menu-copy"><strong>Terminal panes</strong></span>
                     </button>
                     <button type="button" role="menuitem" data-action="screen">
                       <svg class="icon-xs" aria-hidden="true"><use href="#icon-screen"></use></svg>
-                      <span class="composer-menu-copy"><strong>Screen capture</strong><small>Inspect desktop explicitly</small></span>
+                      <span class="composer-menu-copy"><strong>Screen capture</strong></span>
                     </button>
                     <button type="button" role="menuitem" data-action="diff">
                       <svg class="icon-xs" aria-hidden="true"><use href="#icon-diff"></use></svg>
-                      <span class="composer-menu-copy"><strong>Working changes</strong><small>Live workspace diff</small></span>
+                      <span class="composer-menu-copy"><strong>Working diff</strong></span>
                     </button>
                     <button type="button" role="menuitem" data-action="settings">
                       <svg class="icon-xs" aria-hidden="true"><use href="#icon-settings"></use></svg>
-                      <span class="composer-menu-copy"><strong>Settings</strong><small>Density and motion</small></span>
-                      <span class="composer-menu-key">Ctrl+,</span>
+                      <span class="composer-menu-copy"><strong>Settings</strong></span>
                     </button>
                   </div>
                 </div>
-                <div class="composer-pill" id="pillHarness" title="Active harness">
+                <button type="button" class="composer-pill pill-agent-target" id="pillHarness" popovertarget="workspaceAgentPopover" title="Choose target agent (ALFRED or any connected peer)" aria-label="Choose target agent">
                   <span class="pill-harness-logo" id="pillHarnessLogo"><svg class="harness-logo" aria-hidden="true"><use href="#logo-alfred"></use></svg></span>
                   <span class="pill-val" id="pillHarnessName">Alfred</span>
+                  <svg class="icon-xs pill-chevron" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
+                </button>
+                <div id="workspaceAgentPopover" class="ws-agent-popover" popover="auto" aria-label="Switch target agent">
+                  <div class="ws-agent-popover-head">
+                    <span>Target agent</span>
+                    <button type="button" class="btn-text-subtle" id="btnPopoverManageAgents">Manage</button>
+                  </div>
+                  <div class="workspace-agent-bar" id="workspaceAgentBar" role="toolbar" aria-label="Connected workspace agents"></div>
                 </div>
-                <button class="composer-pill pill-brain" id="btnBrainPicker" title="Switch brain or model (Ctrl+M)" aria-label="Switch brain or model" aria-haspopup="dialog">
+                <button class="composer-pill pill-brain" id="btnBrainPicker" title="Switch model (Ctrl+M)" aria-label="Switch model" aria-haspopup="dialog">
                   <svg class="icon-xs pill-brain-icon" id="pillBrainSvg" aria-hidden="true"><use id="pillBrainUse" href="#icon-brain"></use></svg>
                   <span class="status-indicator-dot dot-online" id="pillBrainDot"></span>
                   <span class="pill-val" id="pillModel">Model</span>
@@ -643,23 +624,22 @@
                 </button>
                 <button class="composer-pill pill-autonomy" id="pillAutonomy" type="button" title="Autonomy policy" aria-haspopup="menu" aria-expanded="false">
                   <span class="pill-label" id="autonomyLevel">L1</span>
-                  <span class="pill-val" id="autonomyLabel">Supervised</span>
-                  <svg class="icon-xs pill-chevron" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
+                  <span class="pill-val sr-only" id="autonomyLabel">Supervised</span>
                 </button>
               </div>
 
               <div class="toolbar-right">
-                <span class="context-meter" id="contextMeter" title="Approximate conversation context">
+                <span class="context-meter is-empty" id="contextMeter" title="Conversation context">
                   <svg class="context-ring" viewBox="0 0 24 24" aria-hidden="true">
                     <circle class="context-ring-track" cx="12" cy="12" r="9"></circle>
                     <circle class="context-ring-fill" id="contextRing" cx="12" cy="12" r="9"></circle>
                   </svg>
                   <span class="token-count" id="tokenCounter">0 / 200k</span>
                 </span>
-                <button class="btn-mic" id="btnMic" title="Talk to ALFRED (Ctrl+Shift+M)" aria-label="Talk to ALFRED" aria-pressed="false">
+                <button class="btn-mic" id="btnMic" title="Voice input (Ctrl+Shift+M)" aria-label="Voice input" aria-pressed="false">
                   <svg class="icon-send" aria-hidden="true"><use href="#icon-mic"></use></svg>
                 </button>
-                <button class="btn-send" id="btnSend" title="Send message (Enter)" aria-label="Send message">
+                <button class="btn-send" id="btnSend" title="Send (Enter)" aria-label="Send message">
                   <svg class="icon-send" aria-hidden="true"><use href="#icon-send"></use></svg>
                 </button>
               </div>
@@ -668,14 +648,9 @@
             <div class="composer-popover autonomy-menu" id="autonomyMenu" role="menu" aria-label="Autonomy policy" hidden>
               <div class="composer-menu-head">
                 <span>Autonomy policy</span>
-                <span class="composer-menu-hint">persists to config.toml</span>
               </div>
               <div id="autonomyOptions"></div>
             </div>
-          </div>
-
-          <div class="composer-statusline">
-            <span class="composer-hint"><code>/connect</code> any agent &middot; <code>/pair</code> phone &middot; <code>@agent</code> direct &middot; <code>/</code> commands</span>
           </div>
         </div>
         <input type="file" id="composerFileInput" multiple hidden accept=".txt,.md,.markdown,.json,.jsonl,.rs,.js,.ts,.tsx,.jsx,.css,.html,.toml,.yaml,.yml,.py,.ps1,.sh,.sql,.csv,.log,.env,.gitignore">
@@ -934,56 +909,36 @@
 
       <!-- Universal Connected Agents & ECMA-430 Security Workbench -->
       <div class="drawer-content tab-pane active" id="paneNlip" role="tabpanel" aria-labelledby="tabNlip">
-        <div class="nlip-workbench-head">
-          <div class="nlip-workbench-title-row">
-            <span class="pane-title">Connected agents</span>
-            <span class="nlip-proto-chip" id="nlipServerEndpoint" title="ECMA-430 NLIP gateway endpoint">/nlip &middot; ECMA-430</span>
-          </div>
-          <div class="nlip-head-actions">
-            <button class="btn-primary-subtle nlip-demo-btn" id="btnNlipFederationDemo" type="button" title="Run 2-hop attenuated delegation demo">Demo</button>
-            <button class="btn-text-subtle" id="btnRefreshNlip" type="button">Refresh</button>
-          </div>
-        </div>
-
-        <div class="nlip-start-hint" id="nlipStartHint">
-          <span class="nlip-start-step"><b>1</b> Add an agent below, or click a shortcut.</span>
-          <span class="nlip-start-step"><b>2</b> Send it a message in <b>Compose</b>.</span>
-          <span class="nlip-start-step"><b>3</b> Check what was blocked in <b>Security</b>.</span>
-        </div>
-
         <form class="nlip-cmd-bar" id="nlipQuickCommandForm">
-          <input id="nlipQuickCommandInput" class="agent-input nlip-cmd-input" type="text" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Add an agent: claude · ollama · http://127.0.0.1:4281 · pair phone" aria-label="Add an agent by name, URL, or pair command">
-          <button class="btn-subtle nlip-cmd-btn" id="btnNlipQuickCommand" type="submit">Go</button>
+          <input id="nlipQuickCommandInput" class="agent-input nlip-cmd-input" type="text" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Add: claude · ollama · url · pair phone" aria-label="Add an agent by name, URL, or pair command">
+          <button class="btn-subtle nlip-cmd-btn" id="btnNlipQuickCommand" type="submit">Add</button>
         </form>
 
-        <div class="nlip-sub-tablist" id="nlipSubTablist" role="tablist" aria-label="Agents workbench views">
-          <button class="nlip-sub-tab" id="nlipTabAgents" type="button" role="tab" aria-selected="true" data-nlip-subtab="agents">Agents</button>
-          <button class="nlip-sub-tab" id="nlipTabCompose" type="button" role="tab" aria-selected="false" data-nlip-subtab="compose" tabindex="-1">Compose</button>
-          <button class="nlip-sub-tab" id="nlipTabSecurity" type="button" role="tab" aria-selected="false" data-nlip-subtab="security" tabindex="-1">Security</button>
-          <button class="nlip-sub-tab" id="nlipTabEvaluate" type="button" role="tab" aria-selected="false" data-nlip-subtab="evaluate" tabindex="-1">Evaluate</button>
+        <div class="nlip-sub-bar">
+          <div class="nlip-sub-tablist" id="nlipSubTablist" role="tablist" aria-label="Agents workbench views">
+            <button class="nlip-sub-tab" id="nlipTabAgents" type="button" role="tab" aria-selected="true" data-nlip-subtab="agents">List</button>
+            <button class="nlip-sub-tab" id="nlipTabCompose" type="button" role="tab" aria-selected="false" data-nlip-subtab="compose" tabindex="-1">Send</button>
+            <button class="nlip-sub-tab" id="nlipTabSecurity" type="button" role="tab" aria-selected="false" data-nlip-subtab="security" tabindex="-1">Guard</button>
+            <button class="nlip-sub-tab" id="nlipTabEvaluate" type="button" role="tab" aria-selected="false" data-nlip-subtab="evaluate" tabindex="-1">Eval</button>
+          </div>
+          <div class="nlip-head-actions">
+            <button class="btn-text-subtle" id="btnNlipFederationDemo" type="button" title="Run 2-hop attenuated delegation demo">Demo</button>
+            <button class="icon-btn nlip-refresh-icon" id="btnRefreshNlip" type="button" title="Refresh agents" aria-label="Refresh agents">
+              <svg class="icon-xs" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+            </button>
+          </div>
         </div>
+        <span class="sr-only" id="nlipServerEndpoint">/nlip · ECMA-430</span>
 
         <div class="nlip-subpanels" id="nlipSubPanels">
           <!-- Sub-tab 1: Agents & Discovery -->
           <div class="nlip-subpanel" id="nlipPanelAgents" role="tabpanel" aria-labelledby="nlipTabAgents" data-nlip-subpanel="agents" tabindex="0">
             <div class="nlip-subpane-inner">
-              <div class="nlip-section-block">
-                <div class="nlip-section-head-row">
-                  <span class="nlip-section-label">Active</span>
+              <div class="nlip-agents-wrap">
+                <div class="nlip-list-meta">
                   <span class="nlip-meta-count" id="nlipAgentsCount">0 online</span>
                 </div>
                 <div id="nlipAgentsList" class="nlip-agents-list"></div>
-              </div>
-
-              <div class="nlip-preset-strip nlip-quick-connect-strip" id="nlipQuickConnectStrip" aria-label="Quick add connectors">
-                <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="claude" title="Bridge local Claude Code CLI">Claude</button>
-                <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="codex" title="Bridge local OpenAI Codex CLI">Codex</button>
-                <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="agy" title="Bridge local Antigravity CLI">Antigravity</button>
-                <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="opencode" title="Bridge local OpenCode">OpenCode</button>
-                <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="hermes" title="Bridge local Hermes Agent">Hermes</button>
-                <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="a2a" title="Connect local A2A agent (:4284)">A2A</button>
-                <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="mcp" title="Connect local MCP HTTP server (:4285)">MCP</button>
-                <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="openai" title="Connect local OpenAI/vLLM (:4286)">vLLM</button>
               </div>
 
               <details class="nlip-disclosure" id="nlipPairDetails">
@@ -1002,8 +957,18 @@
               </details>
 
               <details class="nlip-disclosure" id="nlipConnectDetails">
-                <summary class="nlip-disclosure-summary">Custom URL, cloud API, or URI</summary>
+                <summary class="nlip-disclosure-summary">More connectors &amp; cloud APIs</summary>
                 <div class="nlip-disclosure-body">
+                  <div class="nlip-preset-strip nlip-quick-connect-strip" id="nlipQuickConnectStrip" aria-label="Quick add connectors">
+                    <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="claude" title="Bridge local Claude Code CLI">Claude</button>
+                    <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="codex" title="Bridge local OpenAI Codex CLI">Codex</button>
+                    <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="agy" title="Bridge local Antigravity CLI">Antigravity</button>
+                    <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="opencode" title="Bridge local OpenCode">OpenCode</button>
+                    <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="hermes" title="Bridge local Hermes Agent">Hermes</button>
+                    <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="a2a" title="Connect local A2A agent (:4284)">A2A</button>
+                    <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="mcp" title="Connect local MCP HTTP server (:4285)">MCP</button>
+                    <button class="nlip-preset-btn" type="button" data-nlip-quick-connect="openai" title="Connect local OpenAI/vLLM (:4286)">vLLM</button>
+                  </div>
                   <div class="nlip-preset-strip nlip-cloud-presets" aria-label="Cloud and local presets">
                     <button class="nlip-preset-btn" type="button" data-nlip-cloud-preset="openai">OpenAI</button>
                     <button class="nlip-preset-btn" type="button" data-nlip-cloud-preset="gemini">Gemini</button>
